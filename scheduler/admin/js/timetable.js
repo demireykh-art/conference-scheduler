@@ -356,7 +356,9 @@ function renderRoomTabs(rooms) {
     const trashBtn = trashCount ? `<button class="room-tab trash-tab" onclick="openTrashModal()" title="삭제된 룸 복원">🗑 휴지통 ${trashCount}</button>` : '';
     const importBtn = `<button class="room-tab import-tab" onclick="openImportModal()" title="전체강의 엑셀 파일로 룸 가져오기/복원">📥 엑셀 가져오기</button>`;
     const restoreBtns = `<button class="room-tab" onclick="saveRestorePoint()" title="지금 시간표 배치를 되돌리기 지점으로 저장(테스트 전에 눌러두세요)">📌 되돌리기 지점</button><button class="room-tab" onclick="restoreTimetable()" title="저장해둔 되돌리기 지점으로 시간표 복원">♻️ 되돌리기</button>`;
-    box.innerHTML = rowsHtml + `<div class="room-tab-row addrow"><button class="room-tab add-tab" onclick="openRoomModal()">+ 룸 추가</button>${importBtn}${trashBtn}${restoreBtns}</div>`;
+    const dupCount = computeDupPlaceIds().size;
+    const dupBtn = `<button class="room-tab${dupCount ? ' dup-tab' : ''}" onclick="openDupModal()" title="같은 강의가 2곳 이상 배치된 것들을 한 화면에서 보고 정리">⚠️ 중복배치${dupCount ? ' ' + dupCount : ''} 모아보기</button>`;
+    box.innerHTML = rowsHtml + `<div class="room-tab-row addrow"><button class="room-tab add-tab" onclick="openRoomModal()">+ 룸 추가</button>${importBtn}${trashBtn}${restoreBtns}${dupBtn}</div>`;
 
     // 재렌더 전 가로 스크롤 위치 복원 (선택/데이터 갱신 시 좌측으로 튀지 않게)
     box.querySelectorAll('.room-tab-row[data-date]').forEach(row => {
@@ -1212,6 +1214,7 @@ function renderSessions() {
 
     CONFLICT_IDS = computeConflictIds();   // 중복 강의 재계산 (자동 갱신)
     DUP_PLACE_IDS = computeDupPlaceIds();   // 중복배치(같은 강의 2곳 이상) 재계산
+    if (document.getElementById('dupModal')) renderDupModalBody();   // 중복배치 모아보기 열려 있으면 실시간 갱신
     const changeBar = renderRoomChangeBar(room.id);   // 룸 변경 알림(디렉터용)
     setRoomSeen(room.id);   // 이 룸을 보고 있으므로 확인 처리
     const sessions = computeRoom(room);
@@ -2148,6 +2151,43 @@ window.showDupPlaces = function (poolId, ev) {
     menu.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = list[Number(b.dataset.del)]; closeDupMenu(); deleteLecture(c.roomId, c.sessionId, c.lecId); }));
     setTimeout(() => document.addEventListener('click', closeDupMenu, { once: true }), 0);
 };
+
+/* ---------- 중복배치 모아보기 (행사 전체 한 화면) ---------- */
+function renderDupModalBody() {
+    const body = document.getElementById('dupModalBody');
+    if (!body) return;
+    const dupIds = [...computeDupPlaceIds()];
+    const head = document.getElementById('dupModalHead');
+    if (head) head.textContent = `중복배치 모아보기 (${dupIds.length}건)`;
+    if (!dupIds.length) { body.innerHTML = '<div class="card empty-state">중복 배치된 강의가 없습니다. 👍</div>'; return; }
+    body.innerHTML = dupIds.map(poolId => {
+        const p = POOL.find(x => x.id === poolId) || {};
+        const title = escapeHtml(p.titleKo || p.titleEn || '(제목 없음)');
+        const list = placementsOf(poolId);
+        const rows = list.map(c => `
+            <div class="dupm-row">
+                <span class="dupm-loc">${escapeHtml(c.roomName + (c.date ? ' · ' + c.date : '') + ' · ' + formatTime(c.start) + '-' + formatTime(c.end) + (c.sessName ? ' · ' + c.sessName : ''))}</span>
+                <span class="dupm-btns"><button class="txt-btn" onclick="closeDupModal();ttGoto('${c.roomId}','${c.lecId}')">이동</button><button class="txt-btn danger" onclick="deleteLecture('${c.roomId}','${c.sessionId}','${c.lecId}')">삭제</button></span>
+            </div>`).join('');
+        return `<div class="dupm-lec"><div class="dupm-title">🎤 ${title} <span class="dim">· ${list.length}곳</span></div>${rows}</div>`;
+    }).join('');
+}
+window.openDupModal = function () {
+    closeDupModal();
+    const ov = document.createElement('div');
+    ov.className = 'modal-overlay open'; ov.id = 'dupModal';
+    ov.innerHTML = `
+        <div class="modal" style="max-width:580px">
+            <h3 id="dupModalHead">중복배치 모아보기</h3>
+            <p class="dim" style="margin:0 0 10px;font-size:0.85rem">같은 강의가 2곳 이상 배치된 목록입니다. 필요 없는 위치에서 <b>삭제</b>하세요. (삭제하면 실시간 갱신)</p>
+            <div id="dupModalBody" style="max-height:60vh;overflow:auto"></div>
+            <div class="modal-actions"><button class="btn btn-primary" onclick="closeDupModal()">닫기</button></div>
+        </div>`;
+    ov.onclick = e => { if (e.target === ov) closeDupModal(); };
+    document.body.appendChild(ov);
+    renderDupModalBody();
+};
+window.closeDupModal = function () { const m = document.getElementById('dupModal'); if (m) m.remove(); };
 
 // 후보 강의가 기존 배치와 연자·시간 충돌하는지 (같은 날짜만, 다른 룸은 이동 10분 버퍼)
 function findSpeakerConflict(targetRoomId, targetDate, candStart, candEnd, candSpeakers, ignoreLecId) {
