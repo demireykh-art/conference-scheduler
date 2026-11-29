@@ -1168,6 +1168,18 @@ tr.row-pre { background: #fffaf0; }
 .conflict-menu .cm-meta { display: block; color: var(--primary); font-weight: 600; font-size: 0.76rem; }
 .conflict-menu .cm-title { display: block; color: var(--text); margin-top: 1px; }
 
+/* 중복배치 위치 메뉴 (이동/삭제 버튼 포함) */
+#dupMenu { max-width: 380px; min-width: 260px; }
+.conflict-menu .cm-item.dup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: default; }
+.conflict-menu .cm-item.dup-row:hover { background: #f7f8fa; }
+.conflict-menu .dup-row .cm-meta { color: var(--text); font-weight: 600; font-size: 0.78rem; }
+.conflict-menu .dup-row-btns { display: flex; gap: 5px; flex: none; }
+.conflict-menu .dup-row-btns .txt-btn { padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 0.78rem; cursor: pointer; color: var(--primary); }
+.conflict-menu .dup-row-btns .txt-btn:hover { background: #f0f5ff; }
+.conflict-menu .dup-row-btns .txt-btn.danger { color: var(--danger); border-color: #f3c6c6; }
+.conflict-menu .dup-row-btns .txt-btn.danger:hover { background: #fdecec; }
+.dup-badge.dup-place { cursor: pointer; }
+
 /* 강의 관리 — 중복배치 배지 · 행 강조 · 클릭 가능한 배치 위치 · 필터 버튼 */
 .badge-dup { background: #fff1de; color: #c2680a; }
 tr.lec-dup-row > td { background: #fff9ef; }
