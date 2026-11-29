@@ -1180,6 +1180,19 @@ tr.row-pre { background: #fffaf0; }
 .conflict-menu .dup-row-btns .txt-btn.danger:hover { background: #fdecec; }
 .dup-badge.dup-place { cursor: pointer; }
 
+/* 중복배치 모아보기 */
+.room-tab.dup-tab { background: #fff4e5; border-color: #f0c36d; color: #a15c00; font-weight: 700; }
+.dupm-lec { border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; }
+.dupm-title { font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
+.dupm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px dashed var(--border); }
+.dupm-row:first-of-type { border-top: none; }
+.dupm-loc { font-size: 0.82rem; color: var(--text); }
+.dupm-btns { display: flex; gap: 5px; flex: none; }
+.dupm-btns .txt-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 0.8rem; cursor: pointer; color: var(--primary); }
+.dupm-btns .txt-btn:hover { background: #f0f5ff; }
+.dupm-btns .txt-btn.danger { color: var(--danger); border-color: #f3c6c6; }
+.dupm-btns .txt-btn.danger:hover { background: #fdecec; }
+
 /* 강의 관리 — 중복배치 배지 · 행 강조 · 클릭 가능한 배치 위치 · 필터 버튼 */
 .badge-dup { background: #fff1de; color: #c2680a; }
 tr.lec-dup-row > td { background: #fff9ef; }
