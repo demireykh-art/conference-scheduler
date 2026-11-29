@@ -1416,7 +1416,7 @@ function renderLectureRow(roomId, sessionId, lec, lang) {
                 ${partner}
                 ${(n.types || []).map(t => `<span class="chip type">${escapeHtml(t)}</span>`).join('')}
                 ${CONFLICT_IDS.has(lec.id) ? conflictBadge(lec.id) : ''}
-                ${lec.lectureId && DUP_PLACE_IDS.has(lec.lectureId) ? '<span class="dup-badge dup-place" title="같은 강의가 다른 룸/세션에도 배치됨 (중복배치)">중복배치</span>' : ''}
+                ${lec.lectureId && DUP_PLACE_IDS.has(lec.lectureId) ? `<span class="dup-badge dup-place" title="같은 강의가 다른 룸/세션에도 배치됨 — 클릭하면 모든 위치 보기/이동/삭제" onclick="showDupPlaces('${lec.lectureId}', event)">중복배치 ${placementsOf(lec.lectureId).length}곳</span>` : ''}
                 ${pool ? titleEditBadge(CONF_ID, pool) : ''}
                 ${isOrphan ? '<span class="dup-badge orphan-badge" title="강의 관리 목록에서 삭제된 강의입니다. ‘목록복원’을 누르면 강의관리에 다시 등록되어 수정할 수 있어요. (시간표 배치는 그대로 유지)">강의목록에 없음</span>' : ''}
             </div>
@@ -2107,6 +2107,47 @@ function showConflictMenu(list, ev) {
     }));
     setTimeout(() => document.addEventListener('click', closeConflictMenu, { once: true }), 0);
 }
+
+/* ---------- 중복배치(같은 강의가 여러 룸/세션에 배치) 위치 보기/이동/삭제 ---------- */
+// 이 강의(풀 id)가 배치된 모든 위치 수집
+function placementsOf(poolId) {
+    const out = [];
+    orderedRooms().forEach(room => {
+        computeRoom(room).forEach(session => {
+            (session.lectures || []).forEach(lec => {
+                if (lec.lectureId === poolId) out.push({
+                    roomId: room.id, roomName: room.name || '룸', date: room.date || '',
+                    sessionId: session.id, sessName: session.name || '', lecId: lec.id, start: lec._start, end: lec._end
+                });
+            });
+        });
+    });
+    out.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.start || 0) - (b.start || 0));
+    return out;
+}
+function closeDupMenu() { const m = document.getElementById('dupMenu'); if (m) m.remove(); }
+window.showDupPlaces = function (poolId, ev) {
+    if (ev) ev.stopPropagation();
+    closeDupMenu();
+    const list = placementsOf(poolId);
+    if (list.length < 2) return;
+    const p = POOL.find(x => x.id === poolId) || {};
+    const title = escapeHtml(p.titleKo || p.titleEn || '이 강의');
+    const menu = document.createElement('div');
+    menu.className = 'conflict-menu'; menu.id = 'dupMenu';
+    menu.innerHTML = `<div class="cm-head">「${title}」 배치 ${list.length}곳 — 이동하거나 필요없는 곳을 삭제하세요</div>` + list.map((c, i) =>
+        `<div class="cm-item dup-row">
+            <span class="cm-meta">${escapeHtml(c.roomName + (c.date ? ' · ' + c.date : '') + ' · ' + formatTime(c.start) + '-' + formatTime(c.end) + (c.sessName ? ' · ' + c.sessName : ''))}</span>
+            <span class="dup-row-btns"><button class="txt-btn" data-go="${i}">이동</button><button class="txt-btn danger" data-del="${i}">삭제</button></span>
+        </div>`).join('');
+    document.body.appendChild(menu);
+    const x = ev ? ev.clientX : 120, y = ev ? ev.clientY : 120;
+    menu.style.left = Math.min(x, window.innerWidth - 320) + 'px';
+    menu.style.top = Math.min(y + 8, window.innerHeight - menu.offsetHeight - 8) + 'px';
+    menu.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = list[Number(b.dataset.go)]; closeDupMenu(); ttGoto(c.roomId, c.lecId); }));
+    menu.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = list[Number(b.dataset.del)]; closeDupMenu(); deleteLecture(c.roomId, c.sessionId, c.lecId); }));
+    setTimeout(() => document.addEventListener('click', closeDupMenu, { once: true }), 0);
+};
 
 // 후보 강의가 기존 배치와 연자·시간 충돌하는지 (같은 날짜만, 다른 룸은 이동 10분 버퍼)
 function findSpeakerConflict(targetRoomId, targetDate, candStart, candEnd, candSpeakers, ignoreLecId) {
