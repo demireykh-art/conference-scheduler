@@ -2128,6 +2128,21 @@ function placementsOf(poolId) {
     out.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.start || 0) - (b.start || 0));
     return out;
 }
+// lecId가 있는 룸에서 위치 라벨(룸·날짜·시간) 계산
+function locByLec(roomId, lecId) {
+    const room = getRoom(roomId); if (!room) return '';
+    const sess = computeRoom(room).find(s => (s.lectures || []).some(l => l.id === lecId));
+    const parts = [room.name || '룸'];
+    if (room.date) parts.push(room.date);
+    if (sess) { const lec = sess.lectures.find(l => l.id === lecId); if (lec) parts.push(formatTime(lec._start) + '-' + formatTime(lec._end)); }
+    return parts.join(' · ');
+}
+// 중복배치 목록의 '위치로 가기' — 해당 룸으로 이동 + 어디로 갔는지 안내(강의 강조 표시는 유지)
+window.gotoDupPlace = function (roomId, lecId) {
+    const loc = locByLec(roomId, lecId);
+    ttGoto(roomId, lecId);
+    if (window.Toast) Toast.info('📍 ' + (loc || '해당 위치') + ' 로 이동했어요 — 깜빡이며 강조된 강의가 그 자리입니다. (강의는 옮겨지지 않습니다)');
+};
 function closeDupMenu() { const m = document.getElementById('dupMenu'); if (m) m.remove(); }
 window.showDupPlaces = function (poolId, ev) {
     if (ev) ev.stopPropagation();
@@ -2138,16 +2153,16 @@ window.showDupPlaces = function (poolId, ev) {
     const title = escapeHtml(p.titleKo || p.titleEn || '이 강의');
     const menu = document.createElement('div');
     menu.className = 'conflict-menu'; menu.id = 'dupMenu';
-    menu.innerHTML = `<div class="cm-head">「${title}」 배치 ${list.length}곳 — 이동하거나 필요없는 곳을 삭제하세요</div>` + list.map((c, i) =>
+    menu.innerHTML = `<div class="cm-head">「${title}」가 ${list.length}곳에 배치됨 — 📍위치로 가서 확인하거나 🗑필요없는 곳을 삭제</div>` + list.map((c, i) =>
         `<div class="cm-item dup-row">
             <span class="cm-meta">${escapeHtml(c.roomName + (c.date ? ' · ' + c.date : '') + ' · ' + formatTime(c.start) + '-' + formatTime(c.end) + (c.sessName ? ' · ' + c.sessName : ''))}</span>
-            <span class="dup-row-btns"><button class="txt-btn" data-go="${i}">이동</button><button class="txt-btn danger" data-del="${i}">삭제</button></span>
+            <span class="dup-row-btns"><button class="txt-btn" data-go="${i}">📍 위치로</button><button class="txt-btn danger" data-del="${i}">🗑 삭제</button></span>
         </div>`).join('');
     document.body.appendChild(menu);
     const x = ev ? ev.clientX : 120, y = ev ? ev.clientY : 120;
     menu.style.left = Math.min(x, window.innerWidth - 320) + 'px';
     menu.style.top = Math.min(y + 8, window.innerHeight - menu.offsetHeight - 8) + 'px';
-    menu.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = list[Number(b.dataset.go)]; closeDupMenu(); ttGoto(c.roomId, c.lecId); }));
+    menu.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = list[Number(b.dataset.go)]; closeDupMenu(); gotoDupPlace(c.roomId, c.lecId); }));
     menu.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const c = list[Number(b.dataset.del)]; closeDupMenu(); deleteLecture(c.roomId, c.sessionId, c.lecId); }));
     setTimeout(() => document.addEventListener('click', closeDupMenu, { once: true }), 0);
 };
@@ -2167,7 +2182,7 @@ function renderDupModalBody() {
         const rows = list.map(c => `
             <div class="dupm-row">
                 <span class="dupm-loc">${escapeHtml(c.roomName + (c.date ? ' · ' + c.date : '') + ' · ' + formatTime(c.start) + '-' + formatTime(c.end) + (c.sessName ? ' · ' + c.sessName : ''))}</span>
-                <span class="dupm-btns"><button class="txt-btn" onclick="closeDupModal();ttGoto('${c.roomId}','${c.lecId}')">이동</button><button class="txt-btn danger" onclick="deleteLecture('${c.roomId}','${c.sessionId}','${c.lecId}')">삭제</button></span>
+                <span class="dupm-btns"><button class="txt-btn" onclick="closeDupModal();gotoDupPlace('${c.roomId}','${c.lecId}')">📍 위치로 가기</button><button class="txt-btn danger" onclick="deleteLecture('${c.roomId}','${c.sessionId}','${c.lecId}')">🗑 삭제</button></span>
             </div>`).join('');
         return `<div class="dupm-lec"><div class="dupm-title">🎤 ${title} <span class="dim">· ${list.length}곳</span></div>${rows}</div>`;
     }).join('');
