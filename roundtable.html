@@ -68,41 +68,42 @@ async function load() {
   try {
     D = (await call({ token: TOKEN })).data;
     const c = D.company;
-    F = { avail: JSON.parse(JSON.stringify(c.avail || {})), people: (c.people || []).length ? c.people.map(p => ({ ...p })) : [{ name: '', title: '' }], extraProducts: (c.extraProducts || []).slice() };
-    render();
+    F = { dates: { ...(c.dates || {}) }, n: c.n || 0, more: !!c.more, people: (c.people || []).map(p => ({ ...p })), extraProducts: (c.extraProducts || []).slice() };
+    fitPeople(); render();
   } catch (e) {
     document.getElementById('sub').innerHTML = `<span class="err">${esc(e.message || '링크를 열 수 없어요.')}</span>`;
   }
 }
+// 참석 인원 수만큼 이름·직함 칸
+function fitPeople() { while (F.people.length < F.n) F.people.push({ name: '', title: '' }); F.people.length = F.n; }
 
 function render() {
   const c = D.company, closed = D.status !== 'open';
+  const dOf = id => D.dates.find(y => y.id === id) || {};
   document.getElementById('ttl').textContent = D.title || '저녁 간담회 참석 입력';
-  document.getElementById('sub').innerHTML = `<b>${esc(c.nameKo)}</b> 담당자님, ASLS 이사님들과 함께하는 저녁 간담회입니다. 참석 가능한 날짜마다 <b>참석 인원</b>을 정해 주세요. 한 테이블은 4석이고, 남는 자리에 이사님들이 앉습니다.`;
+  document.getElementById('sub').innerHTML = `<b>${esc(c.nameKo)}</b> 담당자님, ASLS 이사님들과 함께하는 저녁 간담회입니다. 회사는 <b>하루</b> 참석합니다. 가능한 날짜를 모두 골라 주시면 학회 사무국이 그중 하루를 확정해 알려드립니다.`;
   let h = '';
   if (D.note) h += `<div class="note">${esc(D.note)}</div>`;
-  if (D.confirmed && D.confirmed.length) {
-    h += `<div class="h">확정된 좌석${D.changedAt ? ' <span class="tag">확정 뒤 변경됨</span>' : ''}</div>`;
-    D.confirmed.forEach(x => {
-      const dt = D.dates.find(y => y.id === x.dateId) || {};
-      h += `<div class="card"><div class="date">${fmtD(dt.date)} ${esc(dt.start)}</div><div class="meta">${esc(dt.place || '')}</div>`
-        + x.tables.map(t => `<div class="tbl"><b>${t.idx + 1}번 테이블</b> · 회사 ${t.company}명<br>${t.directors.length ? t.directors.map(d => `${esc(d.name)}${d.clinic ? ' (' + esc(d.clinic) + ')' : ''}`).join(', ') : '<span class="meta">배정된 이사 없음</span>'}</div>`).join('') + '</div>';
-    });
+  if (c.fixed) { const x = dOf(c.fixed); h += `<div class="note" style="background:#eef7f1;border-color:#bfe3cc"><b>참석 날짜 확정: ${fmtD(x.date)} ${esc(x.start)}</b>${x.place ? '<br>' + esc(x.place) : ''}</div>`; }
+  if (D.confirmed) {
+    h += `<div class="h">확정된 좌석${D.changedAt ? ' <span class="tag">확정 뒤 변경됨</span>' : ''}</div><div class="card">`
+      + D.confirmed.tables.map(t => `<div class="tbl"><b>${t.idx + 1}번 테이블</b> · 회사 ${t.company}명<br>${t.directors.length ? t.directors.map(d => `${esc(d.name)}${d.clinic ? ' (' + esc(d.clinic) + ')' : ''}`).join(', ') : '<span class="meta">배정된 이사 없음</span>'}</div>`).join('') + '</div>';
   }
   if (closed) h += `<div class="closed">입력이 마감되었습니다. 변경이 필요하면 학회 사무국에 연락해 주세요.</div>`;
 
-  h += `<div class="h">참석 가능한 날짜</div>`;
+  h += `<div class="h">참석 가능한 날짜 (모두 골라 주세요)</div>`;
   D.dates.forEach(x => {
-    const a = F.avail[x.id] || { n: 0, more: false };
-    h += `<div class="card ${a.n ? 'on' : ''}"><div class="row between"><div><div class="date">${fmtD(x.date)} ${esc(x.start)}</div><div class="meta">${esc(x.place || '장소 추후 안내')}</div></div>
-      <div class="step"><button ${closed ? 'disabled' : ''} onclick="step('${x.id}',-1)">−</button><b>${a.n ? a.n + '명' : '불참'}</b><button ${closed ? 'disabled' : ''} onclick="step('${x.id}',1)">+</button></div></div>
-      ${a.n ? `<div class="meta" style="margin-top:8px">${a.n >= 4 ? '4명 이상이라 테이블 2개로 나눠 앉습니다.' : `이사님 ${4 - a.n}명이 함께 앉습니다.`}</div>
-      <label class="chk"><input type="checkbox" ${a.more ? 'checked' : ''} ${closed ? 'disabled' : ''} onchange="more('${x.id}',this.checked)">이사님 신청이 많으면 테이블을 하나 더 열어도 괜찮아요</label>` : ''}</div>`;
+    const on = !!F.dates[x.id], lock = closed || c.fixed === x.id;
+    h += `<label class="card ${on ? 'on' : ''}" style="display:flex;gap:12px;align-items:center;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;accent-color:var(--p)" ${on ? 'checked' : ''} ${lock ? 'disabled' : ''} onchange="F.dates['${x.id}']=this.checked||undefined;if(!this.checked)delete F.dates['${x.id}'];render()">
+      <div><div class="date">${fmtD(x.date)} ${esc(x.start)}${c.fixed === x.id ? ' <span class="tag">확정</span>' : ''}</div><div class="meta">${esc(x.place || '장소 추후 안내')}</div></div></label>`;
   });
 
-  h += `<div class="h">참석자 (이름·직함)</div><div class="card"><div class="meta" style="margin-bottom:8px">연락처는 받지 않습니다. 아직 정해지지 않았으면 비워 두셔도 됩니다.</div>`
-    + F.people.map((p, i) => `<div class="two"><input type="text" placeholder="이름" value="${esc(p.name)}" ${closed ? 'disabled' : ''} oninput="F.people[${i}].name=this.value"><input type="text" placeholder="직함" value="${esc(p.title)}" ${closed ? 'disabled' : ''} oninput="F.people[${i}].title=this.value"><button class="x" ${closed ? 'disabled' : ''} onclick="F.people.splice(${i},1);render()">✕</button></div>`).join('')
-    + (closed ? '' : `<button class="add" onclick="F.people.push({name:'',title:''});render()">+ 참석자 추가</button>`) + '</div>';
+  h += `<div class="h">참석 인원</div><div class="card"><div class="row between"><div class="meta">한 테이블은 4석이고, 남는 자리에 이사님들이 앉습니다.</div>
+    <div class="step"><button ${closed ? 'disabled' : ''} onclick="step(-1)">−</button><b>${F.n ? F.n + '명' : '0명'}</b><button ${closed ? 'disabled' : ''} onclick="step(1)">+</button></div></div>
+    ${F.n ? `<div class="meta" style="margin-top:8px">${F.n >= 4 ? '4명 이상이라 테이블 2개로 나눠 앉습니다.' : `이사님 ${4 - F.n}명이 함께 앉습니다.`}</div>
+    <label class="chk"><input type="checkbox" ${F.more ? 'checked' : ''} ${closed ? 'disabled' : ''} onchange="F.more=this.checked">이사님 신청이 많으면 테이블을 하나 더 열어도 괜찮아요</label>
+    <div class="meta" style="margin:14px 0 6px">참석자 이름·직함 (연락처는 받지 않습니다. 아직 미정이면 비워 두셔도 됩니다)</div>`
+    + F.people.map((p, i) => `<div class="two" style="grid-template-columns:1fr 1fr"><input type="text" placeholder="${i + 1}. 이름" value="${esc(p.name)}" ${closed ? 'disabled' : ''} oninput="F.people[${i}].name=this.value"><input type="text" placeholder="직함" value="${esc(p.title)}" ${closed ? 'disabled' : ''} oninput="F.people[${i}].title=this.value"></div>`).join('') : ''}</div>`;
 
   h += `<div class="h">소개할 제품</div><div class="card">${(c.products || []).length ? `<div class="meta">학회에 등록된 제품</div>${c.products.map(p => `<span class="tag">${esc(p)}</span>`).join('')}` : '<div class="meta">학회에 등록된 제품이 없어요.</div>'}
     <div class="meta" style="margin:12px 0 6px">빠진 제품이 있으면 추가해 주세요</div>`
@@ -112,19 +113,14 @@ function render() {
   if (!closed) h += `<button class="save" id="saveBtn" onclick="save()">저장</button><div class="msg" id="msg"></div>`;
   document.getElementById('main').innerHTML = h;
 }
-function step(id, d) {
-  const a = F.avail[id] || { n: 0, more: false };
-  a.n = Math.max(0, Math.min(8, (a.n || 0) + d));
-  if (a.n) F.avail[id] = a; else delete F.avail[id];
-  render();
-}
-function more(id, v) { if (F.avail[id]) F.avail[id].more = v; }
+function step(d) { F.n = Math.max(0, Math.min(8, F.n + d)); fitPeople(); render(); }
 async function save() {
   const b = document.getElementById('saveBtn'), m = document.getElementById('msg');
+  if (F.n && !Object.keys(F.dates).length) { m.className = 'msg err'; m.textContent = '참석 가능한 날짜를 하나 이상 골라 주세요.'; return; }
   b.disabled = true; m.className = 'msg'; m.textContent = '저장 중…';
   try {
-    await call({ token: TOKEN, action: 'save', data: { avail: F.avail, people: F.people.filter(p => p.name.trim()), extraProducts: F.extraProducts.filter(p => p.trim()) } });
-    m.className = 'msg ok'; m.textContent = '저장했어요. 확정되면 이 링크에서 같은 테이블 이사님 명단을 보실 수 있어요.';
+    await call({ token: TOKEN, action: 'save', data: { dates: F.dates, n: F.n, more: F.more, people: F.people, extraProducts: F.extraProducts.filter(p => p.trim()) } });
+    m.className = 'msg ok'; m.textContent = '저장했어요. 학회 사무국이 날짜를 확정하면 이 링크에 표시됩니다.';
   } catch (e) { m.className = 'msg err'; m.textContent = e.message || '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'; }
   b.disabled = false;
 }
