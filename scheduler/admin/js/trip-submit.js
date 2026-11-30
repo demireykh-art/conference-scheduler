@@ -77,13 +77,21 @@
     };
 
     // 파일 1개 → Storage 업로드 → 다운로드 URL. Storage 미설정/빈 파일이면 ''.
+    // 중요: 업로드(put)·URL조회(getDownloadURL)가 실패해도 제출 전체가 막히지 않도록 ''을 돌려준다.
+    //   (Storage 읽기 규칙이 비로그인 연자에게 막혀 getDownloadURL 이 실패하는 경우 등 → 강의 텍스트는 그대로 제출됨)
     async function uploadFile(name, file) {
         if (!file || !window.storage) return '';
         if (file.size > MAX_FILE) throw new Error((LANG === 'ko' ? '파일이 너무 큽니다(최대 10MB): ' : 'File too large (max 10MB): ') + file.name);
         const ext = ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '')) || 'bin';
         const ref = storage.ref('tripUploads/' + UPLOAD_TOKEN + '/' + name + '.' + ext);
-        await ref.put(file, { contentType: file.type || 'application/octet-stream', cacheControl: 'public, max-age=31536000' });
-        return await ref.getDownloadURL();
+        try {
+            await ref.put(file, { contentType: file.type || 'application/octet-stream', cacheControl: 'public, max-age=31536000' });
+            return await ref.getDownloadURL();
+        } catch (e) {
+            // 업로드 자체는 됐는데 URL 조회만 막힌 경우가 많음 — 제출은 계속 진행(파일은 Storage에 남아 관리자가 확인 가능)
+            console.warn('[trip-submit] file upload/url failed, continuing without url:', name, e && (e.message || e));
+            return '';
+        }
     }
     function pickFile(sel, root) { const el = (root || document).querySelector(sel); return (el && el.files && el.files[0]) || null; }
 
