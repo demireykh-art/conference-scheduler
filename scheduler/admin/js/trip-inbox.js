@@ -160,10 +160,23 @@ window.approveTrip = async function (id) {
     // 연자 참여 등록 — 이미 이 행사 연자면 기존 역할·순서 유지, 아니면 맨 뒤에 추가(해외·국내 공통)
     const curCS = (await database.ref(base + '/confSpeakers/' + s.speakerId).once('value')).val();
     if (!curCS) updates['confSpeakers/' + s.speakerId] = { role: '연자', order: 999 };
+    // 재승인(연자가 수정 후 다시 제출) 대비 — 이 제출이 이전에 만든 강의(lectureIds)가 있으면 먼저 제거해 중복 생성을 막는다.
+    //  (시간표에 배치된 사본도 함께 제거 → "다시 제출하면 최신 내용으로 교체" 의미. 배치는 다시 해야 함)
+    const priorIds = Array.isArray(s.lectureIds) ? s.lectureIds.filter(Boolean) : [];
+    if (priorIds.length) {
+        priorIds.forEach(lid => { updates['lecturePool/' + lid] = null; });
+        const rooms = (await database.ref(base + '/rooms').once('value')).val() || {};
+        Object.entries(rooms).forEach(([rid, room]) => Object.entries((room && room.sessions) || {}).forEach(([sid, sess]) =>
+            Object.entries((sess && sess.lectures) || {}).forEach(([plid, pl]) => {
+                if (pl && priorIds.includes(pl.lectureId)) updates[`rooms/${rid}/sessions/${sid}/lectures/${plid}`] = null;
+            })));
+    }
     // 강의풀 생성 (제목 없으면 종류를 제목 대신 사용, 종류→카테고리, 스폰서→파트너명, 초록 URL 보관)
     const spk = { id: s.speakerId, nameKo: s.nameKo || '', nameEn: s.nameEn || '', affiliationKo: '', affiliationEn: s.affiliationEn || '' };
+    const newLids = [];
     lecList.forEach((l, i) => {
         const lid = database.ref(base + '/lecturePool').push().key;
+        newLids.push(lid);
         updates['lecturePool/' + lid] = {
             titleKo: l.title || l.type || '(제목 미정)', titleEn: '', duration: Number(l.duration) || 0,
             categories: l.type ? [l.type] : [], tags: [], types: [], speakers: [spk],
@@ -176,7 +189,8 @@ window.approveTrip = async function (id) {
     try {
         // ① 핵심: 강의풀·연자 등록을 먼저 반영 — 여행일정(비공개 칸) 저장이 막혀도 강의는 반드시 등록되게 한다
         await database.ref(base).update(updates);
-        await TI_REF.child(id + '/status').set('approved');
+        // 재승인 시 교체가 가능하도록 이번에 만든 강의 id 들을 제출 기록에 남긴다
+        await TI_REF.child(id).update({ status: 'approved', lectureIds: newLids });
         // ② 여행 일정(+항공권·CV·연락처) → 비공개 칸. 실패해도 강의 등록은 유지하고 경고만 띄운다
         let tripWarn = '';
         if (trip) {
