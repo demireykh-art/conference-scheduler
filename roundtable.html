@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASLS · 저녁 간담회 참석 입력</title>
+<link rel="icon" type="image/png" href="scheduler/admin/assets/asls-logo.png">
+<meta property="og:title" content="ASLS · 저녁 간담회 참석 입력">
+<meta property="og:description" content="참석 가능한 날짜와 인원을 알려주세요. 확정되면 같은 테이블 이사님 명단이 여기에 보입니다.">
+<meta property="og:image" content="https://demireykh-art.github.io/conference-scheduler/scheduler/admin/assets/asls-logo.png">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#6E2B7B">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-functions-compat.js"></script>
+<style>
+  :root { --p:#6E2B7B; --b:#e3e5ea; --dim:#6b7280; --ok:#1a7a4a; --err:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f1f3f5; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; color:#1a1a1a; }
+  .wrap { max-width:600px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:1.3rem; margin:0 0 4px; } .sub { color:var(--dim); font-size:.9rem; margin-bottom:18px; line-height:1.55; }
+  .card { background:#fff; border:1px solid var(--b); border-radius:14px; padding:16px; margin-bottom:12px; }
+  .card.on { border-color:var(--p); box-shadow:0 0 0 1px var(--p) inset; }
+  .h { font-size:.95rem; font-weight:800; margin:22px 0 8px; }
+  .date { font-weight:800; font-size:1.02rem; } .meta { font-size:.82rem; color:var(--dim); margin-top:2px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .between { justify-content:space-between; }
+  .step { display:flex; align-items:center; border:1px solid var(--b); border-radius:999px; overflow:hidden; }
+  .step button { width:44px; height:40px; border:0; background:#fff; color:var(--p); font-size:1.3rem; font-weight:800; cursor:pointer; }
+  .step b { min-width:58px; text-align:center; font-size:1rem; }
+  .chk { display:flex; gap:8px; align-items:center; font-size:.86rem; color:#333; margin-top:10px; }
+  .chk input { width:20px; height:20px; accent-color:var(--p); }
+  input[type=text] { width:100%; padding:10px 12px; border:1px solid var(--b); border-radius:9px; font-size:.95rem; font-family:inherit; background:#fff; }
+  .two { display:grid; grid-template-columns:1fr 1fr auto; gap:6px; margin-bottom:6px; }
+  .x { background:#fff; color:var(--dim); border:1px solid var(--b); padding:8px 12px; border-radius:9px; cursor:pointer; }
+  .add { background:#fff; color:var(--p); border:1px dashed var(--p); padding:9px 14px; border-radius:9px; font-weight:700; cursor:pointer; }
+  .save { width:100%; padding:15px; border:none; border-radius:12px; background:var(--p); color:#fff; font-weight:800; font-size:1rem; cursor:pointer; margin-top:14px; }
+  .save:disabled { opacity:.5; }
+  .tag { display:inline-block; background:#f4eef6; color:var(--p); border-radius:999px; padding:3px 10px; font-size:.8rem; margin:3px 4px 0 0; }
+  .msg { font-size:.86rem; margin-top:10px; text-align:center; } .ok { color:var(--ok); } .err { color:var(--err); }
+  .note { background:#fff8e6; border:1px solid #f1dfae; border-radius:12px; padding:12px 14px; font-size:.86rem; line-height:1.55; margin-bottom:12px; }
+  .tbl { border-top:1px solid var(--b); padding-top:10px; margin-top:10px; font-size:.9rem; }
+  .closed { background:#eef0f3; color:var(--dim); border-radius:12px; padding:12px; font-size:.88rem; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="ttl">저녁 간담회 참석 입력</h1>
+  <div class="sub" id="sub">불러오는 중…</div>
+  <div id="main"></div>
+</div>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyBzV50mjOaEnUS86sS8zOhBH0i9OePnDhM",
+  authDomain: "conference-scheduler-a5656.firebaseapp.com",
+  databaseURL: "https://conference-scheduler-a5656-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "conference-scheduler-a5656",
+  appId: "1:592497469624:web:66012149580a0e144eec4d"
+});
+const fn = firebase.app().functions('asia-northeast3');
+if (location.hostname === 'localhost' && location.search.includes('emu')) fn.useEmulator('127.0.0.1', 5001);   // 로컬 테스트 전용
+const TOKEN = new URLSearchParams(location.search).get('t') || '';
+const call = fn.httpsCallable('rtCompany');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const fmtD = d => { const [y, m, dd] = d.split('-').map(Number); return `${m}월 ${dd}일 (${WD[new Date(y, m - 1, dd).getDay()]})`; };
+let D = null, F = null;   // D: 서버 데이터, F: 입력 중인 값
+
+async function load() {
+  try {
+    D = (await call({ token: TOKEN })).data;
+    const c = D.company;
+    F = { avail: JSON.parse(JSON.stringify(c.avail || {})), people: (c.people || []).length ? c.people.map(p => ({ ...p })) : [{ name: '', title: '' }], extraProducts: (c.extraProducts || []).slice() };
+    render();
+  } catch (e) {
+    document.getElementById('sub').innerHTML = `<span class="err">${esc(e.message || '링크를 열 수 없어요.')}</span>`;
+  }
+}
+
+function render() {
+  const c = D.company, closed = D.status !== 'open';
+  document.getElementById('ttl').textContent = D.title || '저녁 간담회 참석 입력';
+  document.getElementById('sub').innerHTML = `<b>${esc(c.nameKo)}</b> 담당자님, ASLS 이사님들과 함께하는 저녁 간담회입니다. 참석 가능한 날짜마다 <b>참석 인원</b>을 정해 주세요. 한 테이블은 4석이고, 남는 자리에 이사님들이 앉습니다.`;
+  let h = '';
+  if (D.note) h += `<div class="note">${esc(D.note)}</div>`;
+  if (D.confirmed && D.confirmed.length) {
+    h += `<div class="h">확정된 좌석${D.changedAt ? ' <span class="tag">확정 뒤 변경됨</span>' : ''}</div>`;
+    D.confirmed.forEach(x => {
+      const dt = D.dates.find(y => y.id === x.dateId) || {};
+      h += `<div class="card"><div class="date">${fmtD(dt.date)} ${esc(dt.start)}</div><div class="meta">${esc(dt.place || '')}</div>`
+        + x.tables.map(t => `<div class="tbl"><b>${t.idx + 1}번 테이블</b> · 회사 ${t.company}명<br>${t.directors.length ? t.directors.map(d => `${esc(d.name)}${d.clinic ? ' (' + esc(d.clinic) + ')' : ''}`).join(', ') : '<span class="meta">배정된 이사 없음</span>'}</div>`).join('') + '</div>';
+    });
+  }
+  if (closed) h += `<div class="closed">입력이 마감되었습니다. 변경이 필요하면 학회 사무국에 연락해 주세요.</div>`;
+
+  h += `<div class="h">참석 가능한 날짜</div>`;
+  D.dates.forEach(x => {
+    const a = F.avail[x.id] || { n: 0, more: false };
+    h += `<div class="card ${a.n ? 'on' : ''}"><div class="row between"><div><div class="date">${fmtD(x.date)} ${esc(x.start)}</div><div class="meta">${esc(x.place || '장소 추후 안내')}</div></div>
+      <div class="step"><button ${closed ? 'disabled' : ''} onclick="step('${x.id}',-1)">−</button><b>${a.n ? a.n + '명' : '불참'}</b><button ${closed ? 'disabled' : ''} onclick="step('${x.id}',1)">+</button></div></div>
+      ${a.n ? `<div class="meta" style="margin-top:8px">${a.n >= 4 ? '4명 이상이라 테이블 2개로 나눠 앉습니다.' : `이사님 ${4 - a.n}명이 함께 앉습니다.`}</div>
+      <label class="chk"><input type="checkbox" ${a.more ? 'checked' : ''} ${closed ? 'disabled' : ''} onchange="more('${x.id}',this.checked)">이사님 신청이 많으면 테이블을 하나 더 열어도 괜찮아요</label>` : ''}</div>`;
+  });
+
+  h += `<div class="h">참석자 (이름·직함)</div><div class="card"><div class="meta" style="margin-bottom:8px">연락처는 받지 않습니다. 아직 정해지지 않았으면 비워 두셔도 됩니다.</div>`
+    + F.people.map((p, i) => `<div class="two"><input type="text" placeholder="이름" value="${esc(p.name)}" ${closed ? 'disabled' : ''} oninput="F.people[${i}].name=this.value"><input type="text" placeholder="직함" value="${esc(p.title)}" ${closed ? 'disabled' : ''} oninput="F.people[${i}].title=this.value"><button class="x" ${closed ? 'disabled' : ''} onclick="F.people.splice(${i},1);render()">✕</button></div>`).join('')
+    + (closed ? '' : `<button class="add" onclick="F.people.push({name:'',title:''});render()">+ 참석자 추가</button>`) + '</div>';
+
+  h += `<div class="h">소개할 제품</div><div class="card">${(c.products || []).length ? `<div class="meta">학회에 등록된 제품</div>${c.products.map(p => `<span class="tag">${esc(p)}</span>`).join('')}` : '<div class="meta">학회에 등록된 제품이 없어요.</div>'}
+    <div class="meta" style="margin:12px 0 6px">빠진 제품이 있으면 추가해 주세요</div>`
+    + F.extraProducts.map((p, i) => `<div class="two" style="grid-template-columns:1fr auto"><input type="text" value="${esc(p)}" ${closed ? 'disabled' : ''} oninput="F.extraProducts[${i}]=this.value"><button class="x" ${closed ? 'disabled' : ''} onclick="F.extraProducts.splice(${i},1);render()">✕</button></div>`).join('')
+    + (closed ? '' : `<button class="add" onclick="F.extraProducts.push('');render()">+ 제품 추가</button>`) + '</div>';
+
+  if (!closed) h += `<button class="save" id="saveBtn" onclick="save()">저장</button><div class="msg" id="msg"></div>`;
+  document.getElementById('main').innerHTML = h;
+}
+function step(id, d) {
+  const a = F.avail[id] || { n: 0, more: false };
+  a.n = Math.max(0, Math.min(8, (a.n || 0) + d));
+  if (a.n) F.avail[id] = a; else delete F.avail[id];
+  render();
+}
+function more(id, v) { if (F.avail[id]) F.avail[id].more = v; }
+async function save() {
+  const b = document.getElementById('saveBtn'), m = document.getElementById('msg');
+  b.disabled = true; m.className = 'msg'; m.textContent = '저장 중…';
+  try {
+    await call({ token: TOKEN, action: 'save', data: { avail: F.avail, people: F.people.filter(p => p.name.trim()), extraProducts: F.extraProducts.filter(p => p.trim()) } });
+    m.className = 'msg ok'; m.textContent = '저장했어요. 확정되면 이 링크에서 같은 테이블 이사님 명단을 보실 수 있어요.';
+  } catch (e) { m.className = 'msg err'; m.textContent = e.message || '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'; }
+  b.disabled = false;
+}
+load();
+</script>
+</body>
+</html>
