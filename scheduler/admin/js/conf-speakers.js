@@ -36,7 +36,43 @@ if (!CONF_ID) {
     cRef().child('rooms').on('value', snap => { CONF_ROOMS = snap.val() || {}; populateDateFilter(); render(); });
     cRef().child('lecturePool').on('value', snap => { CONF_POOL = snap.val() || {}; render(); });
     cRef().child('submitConfig').on('value', snap => { CONF_SUBMIT = snap.val() || {}; });
+    cRef().child('submitLocked').on('value', snap => { SUBMIT_LOCKED = snap.val() === true; renderLockBar(); });
 }
+
+/* ---------- 강의 수정 마감(락) — 연자 입력 링크 제출/수정 잠금 ---------- */
+let SUBMIT_LOCKED = false;
+function renderLockBar() {
+    const txt = document.getElementById('lockStateText');
+    const btn = document.getElementById('lockToggleBtn');
+    const bar = document.getElementById('lockBar');
+    if (!txt || !btn) return;
+    if (SUBMIT_LOCKED) {
+        txt.innerHTML = '<span style="color:var(--danger)">🔒 마감됨 (연자 수정 불가)</span>';
+        btn.textContent = '🔓 수정 다시 열기';
+        btn.className = 'btn btn-sm';
+        if (bar) bar.style.borderColor = 'var(--danger)';
+    } else {
+        txt.innerHTML = '<span style="color:var(--primary)">🔓 열림 (연자 수정 가능)</span>';
+        btn.textContent = '🔒 강의 수정 마감';
+        btn.className = 'btn btn-sm btn-danger-ghost';
+        if (bar) bar.style.borderColor = 'var(--border)';
+    }
+}
+window.toggleSubmitLock = async function () {
+    if (!AdminAuth.requireEdit()) return;
+    const next = !SUBMIT_LOCKED;
+    const ok = await confirmDialog(
+        next
+            ? '강의 수정을 마감할까요?\n연자 입력 링크의 제출·수정이 잠기고, 연자 화면에 안내(국내 국문·해외 영문)가 표시됩니다.\n(인쇄물 제작 전 마감용 — 언제든 다시 열 수 있습니다)'
+            : '강의 수정을 다시 열까요?\n연자가 입력 링크에서 다시 제출·수정할 수 있게 됩니다.',
+        { okText: next ? '마감하기' : '다시 열기', danger: next });
+    if (!ok) return;
+    try {
+        await cRef().child('submitLocked').set(next);
+        logActivity('update', 'lecture', `연자 강의 수정 ${next ? '마감(락)' : '재개(언락)'}`, { confId: CONF_ID });
+        Toast.success(next ? '강의 수정을 마감했습니다.' : '강의 수정을 다시 열었습니다.');
+    } catch (e) { Toast.error('변경 실패: ' + (e.message || e)); }
+};
 
 /* ---------- 일정(강의/사회) 계산 ---------- */
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];

@@ -14,6 +14,11 @@
     const TOKEN = params.get('t') || '';
     let LANG = 'en';
     let CONF_TITLE = '';
+    let LOCKED = false;                    // 사무국이 '강의 수정 마감'을 누르면 true
+    // 연자별 고정 제출 ID — 다시 제출하면 같은 레코드를 덮어써 제출함에 중복이 쌓이지 않음(수정=덮어쓰기)
+    //  (?t= 토큰 링크는 CONF_ID/SPK_ID 해석 후 init()에서 다시 계산)
+    let SUB_ID = (CONF_ID && SPK_ID) ? (CONF_ID + '__' + SPK_ID) : '';
+    let DRAFT_KEY = 'asls_tripdraft_' + (SUB_ID || SPK_ID || 'x');   // 같은 기기 재방문 시 지난 입력 복원
     const MAX_FILE = 10 * 1024 * 1024;   // 10MB (Storage 규칙과 동일)
     // 업로드 폴더용 1회성 토큰
     const UPLOAD_TOKEN = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
@@ -53,6 +58,7 @@
         const tv = $('tpTravelSec'), dc = $('tpDocsSec');
         if (tv) tv.style.display = overseas ? '' : 'none';
         if (dc) dc.style.display = overseas ? '' : 'none';
+        if (window.applyLock) applyLock();   // 잠금 안내 언어(국내 국문 / 해외 영문) 갱신
     };
     function currentMode() { const el = document.querySelector('input[name="tpmode"]:checked'); return el ? el.value : 'domestic'; }
 
@@ -120,29 +126,89 @@
     }
     function pickFile(sel, root) { const el = (root || document).querySelector(sel); return (el && el.files && el.files[0]) || null; }
 
+    // 잠금 안내 + 제출 버튼 비활성화. 국내 모드=국문, 해외 모드=영문.
+    window.applyLock = function () {
+        const banner = $('tpLockBanner'), btn = $('tpSubmitBtn');
+        const ko = currentMode ? currentMode() === 'domestic' : true;
+        if (LOCKED) {
+            if (banner) {
+                banner.textContent = ko
+                    ? '🔒 강의 수정이 마감되었습니다. 인쇄물 제작을 위해 더 이상 수정할 수 없습니다. 변경이 필요하면 학회 사무국으로 문의해 주세요.'
+                    : '🔒 Editing is closed. Submissions can no longer be changed as printing has started. Please contact the ASLS secretariat if a change is needed.';
+                banner.style.display = '';
+            }
+            if (btn) { btn.disabled = true; btn.textContent = ko ? '수정 마감됨' : 'Closed'; }
+        } else {
+            if (banner) banner.style.display = 'none';
+            if (btn) btn.disabled = false;
+        }
+    };
+
+    // 같은 기기 재방문 시 지난 입력(강의·여행·구분) 복원
+    function loadDraft() {
+        let d = null;
+        try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { }
+        if (!d || typeof d !== 'object') return false;
+        try {
+            if (d.mode) { const el = document.querySelector(`input[name="tpmode"][value="${d.mode}"]`); if (el) el.checked = true; }
+            if (d.travel) {
+                const t = d.travel;
+                const st = document.querySelector(`input[name="tpst"][value="${t.status === 'confirmed' ? 'confirmed' : 'undecided'}"]`); if (st) st.checked = true;
+                ['tpArrDate:arriveDate', 'tpArrTime:arriveTime', 'tpDepDate:departDate', 'tpDepTime:departTime', 'tpFlight:flight', 'tpReq:requests', 'tpCompInfo:companionInfo'].forEach(p => { const [id, k] = p.split(':'); if ($(id) && t[k] != null) $(id).value = t[k]; });
+                if ($('tpComp') && t.companions != null) $('tpComp').value = t.companions;
+                if ($('tpNightsManual') && t.nights != null) $('tpNightsManual').value = t.nights;
+            }
+            if ($('tpNote') && d.note != null) $('tpNote').value = d.note;
+            const lecs = Array.isArray(d.lectures) ? d.lectures : [];
+            if (lecs.length) {
+                $('tpLectures').innerHTML = '';
+                lecs.forEach(l => {
+                    const row = lecRow();
+                    row.querySelector('.lec-title').value = l.title || '';
+                    row.querySelector('.lec-type').value = l.type || '';
+                    row.querySelector('.lec-sponsor').value = l.sponsor || '';
+                    if (l.lang) row.querySelector('.lec-lang').value = l.lang;
+                    row.querySelector('.lec-dur').value = l.duration || '';
+                    row.querySelector('.lec-note').value = l.note || '';
+                });
+                return true;
+            }
+        } catch (e) { }
+        return false;
+    }
+    function saveDraft(payload) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(payload)); } catch (e) { } }
+
     function init() {
         if (!SPK_ID) { $('tpSub').innerHTML = '<span class="tp-err">Invalid link. Please use the submission link provided by the committee. / 잘못된 링크입니다.</span>'; return; }
+        // 토큰 링크로 뒤늦게 해석된 경우 고정 ID·초안키 재계산
+        SUB_ID = (CONF_ID && SPK_ID) ? (CONF_ID + '__' + SPK_ID) : '';
+        DRAFT_KEY = 'asls_tripdraft_' + (SUB_ID || SPK_ID || 'x');
         Promise.all([
             CONF_ID ? database.ref('/adminConferences/' + CONF_ID + '/title').once('value').then(s => s.val()).catch(() => '') : Promise.resolve(''),
-            database.ref('/adminSpeakers/' + SPK_ID).once('value').then(s => s.val() || {}).catch(() => ({}))
-        ]).then(([title, spk]) => {
+            database.ref('/adminSpeakers/' + SPK_ID).once('value').then(s => s.val() || {}).catch(() => ({})),
+            CONF_ID ? database.ref('/adminConferences/' + CONF_ID + '/submitLocked').once('value').then(s => s.val() === true).catch(() => false) : Promise.resolve(false)
+        ]).then(([title, spk, locked]) => {
             CONF_TITLE = title || '';
+            LOCKED = !!locked;
             $('tpNameEn').value = spk.nameEn || '';
             $('tpNameKo').value = spk.nameKo || '';
             $('tpAffEn').value = spk.affiliationEn || spk.affiliationKo || '';
             $('tpNat').value = spk.nationalityEn || spk.nationalityKo || '';
             $('tpEmail').value = spk.email || '';
             $('tpPhone').value = spk.phone || '';
-            lecRow();   // 기본 강의 1행
+            const restored = loadDraft();   // 지난 입력 있으면 복원
+            if (!restored) lecRow();        // 없으면 기본 강의 1행
             setLang('en');
             onStatus();
-            onMode();   // 기본 국내 → 여행·서류 숨김
+            onMode();   // 구분(국내/해외)에 따라 여행·서류 표시 + 잠금 안내 언어
             onComp();
+            applyLock();
             $('tpForm').style.display = '';
         });
     }
 
     window.submitTrip = async function () {
+        if (LOCKED) { applyLock(); return; }        // 마감되면 제출 불가
         const nameEn = $('tpNameEn').value.trim(), nameKo = $('tpNameKo').value.trim();
         if (!nameEn && !nameKo) { setMsg(LANG === 'ko' ? '이름을 입력해 주세요.' : 'Please enter your name.', 'tp-err'); return; }
         const mode = currentMode();                 // 'domestic' | 'overseas'
@@ -206,13 +272,24 @@
                 lang: LANG, status: 'pending',
                 submittedAt: firebase.database.ServerValue.TIMESTAMP
             };
-            await database.ref('/tripSubmissions').push(entry);
+            // 연자별 고정 ID로 덮어쓰기(수정=같은 레코드 갱신, 제출함 중복 방지). ID 없으면 기존처럼 새로 추가.
+            if (SUB_ID) await database.ref('/tripSubmissions/' + SUB_ID).set(entry);
+            else await database.ref('/tripSubmissions').push(entry);
+            // 같은 기기 재방문 시 복원용 초안 저장(파일 제외)
+            saveDraft({ mode, note: entry.note, travel: overseas ? { status, arriveDate: travel.arriveDate, arriveTime: travel.arriveTime, departDate: travel.departDate, departTime: travel.departTime, nights: travel.nights, companions: travel.companions, companionInfo: travel.companionInfo, flight: travel.flight, requests: travel.requests } : { status: 'domestic' }, lectures: lectures.map(l => ({ title: l.title, type: l.type, sponsor: l.sponsor, lang: l.lang, duration: l.duration, note: l.note })) });
             $('tpCard').innerHTML = '<div class="tp-done"><div class="ico">✅</div>'
                 + '<h2 style="margin:10px 0 6px">' + (LANG === 'ko' ? '제출이 완료되었습니다.' : 'Submitted. Thank you!') + '</h2>'
-                + '<div style="color:var(--text-dim)">' + (LANG === 'ko' ? '학회에서 확인 후 반영됩니다. 수정이 필요하면 다시 제출해 주세요.' : 'The committee will review it. You can submit again to update.') + '</div></div>';
+                + '<div style="color:var(--text-dim)">' + (LANG === 'ko' ? '학회에서 확인 후 반영됩니다. 이 링크를 다시 열면 입력한 내용을 수정해 다시 제출할 수 있습니다(마감 전까지).' : 'The committee will review it. Reopen this link anytime to edit and resubmit (until editing is closed).') + '</div></div>';
         } catch (e) {
             $('tpSubmitBtn').disabled = false;
-            setMsg((LANG === 'ko' ? '제출 실패: ' : 'Submit failed: ') + (e && e.message || e), 'tp-err');
+            // 규칙이 막으면(마감 등) 친절한 안내
+            const msg = (e && (e.message || e) || '') + '';
+            if (/permission|denied|PERMISSION/i.test(msg)) {
+                LOCKED = true; applyLock();
+                setMsg(currentMode() === 'domestic' ? '수정이 마감되어 제출할 수 없습니다. 사무국에 문의해 주세요.' : 'Editing is closed — your submission could not be saved. Please contact the secretariat.', 'tp-err');
+            } else {
+                setMsg((LANG === 'ko' ? '제출 실패: ' : 'Submit failed: ') + msg, 'tp-err');
+            }
         }
     };
 

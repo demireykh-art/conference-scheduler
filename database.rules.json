@@ -95,7 +95,7 @@
         "submittedAt"
       ],
       "$sub": {
-        ".write": "(!data.exists() && newData.exists()) || (auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor'))",
+        ".write": "(auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')) || (newData.exists() && root.child('adminConferences').child(newData.child('confId').val()).child('submitLocked').val() !== true && (!data.exists() || data.child('speakerId').val() === newData.child('speakerId').val()))",
         ".validate": "newData.hasChildren(['speakerId','submittedAt'])",
         "speakerId": {
           ".validate": "newData.isString() && newData.val().length <= 200"
@@ -146,6 +146,11 @@
             "$f": {
               ".validate": "(newData.isString() && newData.val().length <= 2000) || newData.isNumber() || newData.isBoolean()"
             }
+          }
+        },
+        "lectureIds": {
+          "$i": {
+            ".validate": "newData.isString() && newData.val().length <= 200"
           }
         },
         "$other": {
