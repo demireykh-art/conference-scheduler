@@ -168,7 +168,7 @@ function scheduleHtml(id) {
             <button class="btn btn-sm btn-primary" title="${m.email ? '이 일정을 메일로 보내기(Gmail 작성창)' : '이메일이 없습니다 — Gmail 작성창에서 수신인 직접 입력'}" onclick="mailSchedule('${id}')">📧 일정 메일 보내기</button>
             <button class="btn btn-sm" title="이 일정 내용을 복사(카톡·문자에 붙여넣기)" onclick="copySchedule('${id}')">📋 일정 복사(카톡)</button>
             <button class="btn btn-sm" title="카카오톡으로 이 연자에게 일정 카드 보내기 — 카톡 대화상대 선택 후 전송" onclick="kakaoSchedule('${id}')">💬 카톡 보내기</button>
-            <button class="btn btn-sm" title="국내 연자용 개인 링크 복사 — 새 강의 제목 제출(사무국 승인 후 등록) + 기존 강의 제목 수정(즉시 반영·'연자 수정' 표시·변경이력). 여행 일정 입력 없음" onclick="copyTitleEditLink('${id}')">📝 강의 입력 링크</button>
+            <button class="btn btn-sm" title="강의·일정 입력 링크 — 국내/해외를 링크 안에서 선택해 제출" onclick="copySubmitLink('${id}')">📝 강의·일정 입력 링크</button>
             ${shareBtn}
         </div>
         <div class="sch-grid">
@@ -364,10 +364,10 @@ function render() {
             </div>
             <button class="btn btn-sm ${open ? 'btn-dark' : ''}" title="이 연자의 강의·사회 일정 보기·전송" onclick="toggleSchedule('${e.id}')">📋 강의/사회 목록 <span class="sch-count">${sch.lectures.length}/${sch.sessionsMod.length}</span> ${open ? '▲' : '▾'}</button>
             <div class="cv-group">
+                ${SHOW_CV_REQUEST ? `
                 <button class="btn btn-sm" title="${m.email ? 'CV 등록 요청 메일(Gmail 작성창)' : '이메일이 없습니다 — 연자 정보에 이메일을 추가하세요'}" onclick="requestCV('${e.id}')">✉️ CV요청 메일보내기</button>
-                <button class="btn btn-sm" title="CV 등록 링크 복사(카톡·문자 등에 붙여넣기)" onclick="copyCVLink('${e.id}')">🔗 CV요청 링크복사</button>
-                <button class="btn btn-sm" title="국내 연자용: 새 강의 제목 제출 + 등록된 강의 제목 수정 (여행 일정 없음)" onclick="copyTitleEditLink('${e.id}')">📝 강의 입력 링크 (국내)</button>
-                <button class="btn btn-sm" title="해외 연자 여행·강의 제출 링크 복사 (영문 폼)" onclick="copyTripLink('${e.id}')">✈️ 일정요청 링크 (해외)</button>
+                <button class="btn btn-sm" title="CV 등록 링크 복사(카톡·문자 등에 붙여넣기)" onclick="copyCVLink('${e.id}')">🔗 CV요청 링크복사</button>` : ''}
+                <button class="btn btn-sm" title="강의·일정 입력 링크 — 국내/해외를 링크 안에서 선택해 강의 제목(해외는 여행 일정·동반자 포함)을 제출" onclick="copySubmitLink('${e.id}')">📝 강의·일정 입력 링크</button>
                 <button class="btn btn-sm btn-danger-ghost" onclick="removePerson('${e.id}')">제거</button>
             </div>
         </div>
@@ -376,6 +376,8 @@ function render() {
 }
 
 const ORG_NAME = '대한미용성형레이저의학회(ASLS)';
+// CV요청(메일/링크) 버튼 숨김 — 필요해지면 true 로 바꾸면 다시 보인다. (연자 행 / 사용자 요청 2026-11)
+const SHOW_CV_REQUEST = false;
 
 // (행사,연자) → 짧은 결정적 토큰. /cvTokens/<t> = {c,s} 매핑 저장 후 짧은 링크 반환.
 function shortToken(id) {
@@ -392,13 +394,27 @@ function cvLink(id) {
     base.searchParams.set('t', t);
     return base.href;
 }
-// 해외 연자 여행·강의 제출 링크 — 토큰 없이 행사·연자 ID를 직접 전달(별도 규칙 불필요)
+// 강의·일정 제출 링크(통합) — 토큰 없이 행사·연자 ID 직접 전달. 링크 안에서 국내/해외 선택.
 function tripLink(id) {
     const base = new URL('../../trip.html', location.href);
     base.searchParams.set('c', CONF_ID);
     base.searchParams.set('s', id);
     return base.href;
 }
+
+// 통합 '강의·일정 입력 링크' 복사 — 국내/해외 공통
+window.copySubmitLink = async function (id) {
+    if (!AdminAuth.requireEdit()) return;
+    try {
+        const m = Masters.speaker(id) || {};
+        const ct = (await database.ref('/adminConferences/' + CONF_ID + '/title').once('value')).val() || '학술대회';
+        const url = tripLink(id);
+        const text = `[ASLS] ${m.nameKo || m.nameEn || ''} 선생님, ${ct} 강의·일정 입력 링크입니다.\n링크에서 국내/해외를 선택해 강의 제목(해외는 여행 일정·동반자 포함)을 입력·제출해 주세요.\n(개인 링크이니 다른 분께 공유하지 마세요)\n${url}`;
+        const done = () => Toast.success('강의·일정 입력 링크를 복사했습니다. 카톡·문자로 보내세요.');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+        else fallbackCopy(text, done);
+    } catch (e) { Toast.error('링크 생성 실패: ' + (e.message || e)); }
+};
 
 // 이 연자의 강의 목록(필터 없이 전체) → 메일용 평문 텍스트
 function personLectureListText(id) {

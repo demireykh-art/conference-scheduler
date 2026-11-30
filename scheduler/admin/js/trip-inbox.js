@@ -29,10 +29,13 @@ function gate() {
     if (!AdminAuth.role) { setNotice('권한 확인 중…'); return; }
     setNotice('');
     if (!tiSub) {
-        tiSub = TI_REF.orderByChild('submittedAt').limitToLast(300);
+        // 주의: orderByChild('submittedAt') 는 submittedAt 키가 없는 제출(관리자 SDK로 쓰인 국내/이사회 앱 제출 등)을
+        //       결과에서 통째로 제외한다 → "대기 N건인데 제출함엔 일부만 보임" 문제. 전체를 읽고 클라이언트에서 정렬한다.
+        tiSub = TI_REF;
         tiSub.on('value', snap => {
             const arr = []; snap.forEach(ch => arr.push({ ...ch.val(), id: ch.key }));   // 키가 항상 id (값 안의 id 필드에 덮이지 않게)
-            arr.reverse(); SUBS = arr;
+            arr.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));   // 최신 먼저(submittedAt 없으면 뒤로)
+            SUBS = arr;
             [...new Set(arr.map(s => s.confId).filter(Boolean))].forEach(cid => {
                 if (CONF_TITLES[cid] == null) database.ref('/adminConferences/' + cid + '/title').once('value').then(s => { CONF_TITLES[cid] = s.val() || cid; render(); }).catch(() => { });
             });

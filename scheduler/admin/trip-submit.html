@@ -67,8 +67,18 @@
             <div class="tp-sub" id="tpSub">Loading…</div>
 
             <div id="tpForm" style="display:none">
-                <!-- 연자 정보 -->
+                <!-- 국내/해외 구분 -->
                 <div class="tp-sec" style="border-top:none;margin-top:0;padding-top:0">
+                    <div class="tp-sec-t" data-en="Speaker type" data-ko="연자 구분">Speaker type</div>
+                    <div class="tp-radio" id="tpMode">
+                        <label class="on" data-val="domestic"><input type="radio" name="tpmode" value="domestic" checked onchange="onMode()"><span data-en="🏠 Domestic (Korea)" data-ko="🏠 국내 연자">🏠 Domestic (Korea)</span></label>
+                        <label data-val="overseas"><input type="radio" name="tpmode" value="overseas" onchange="onMode()"><span data-en="✈️ Overseas" data-ko="✈️ 해외 연자">✈️ Overseas</span></label>
+                    </div>
+                    <div class="tp-hint" data-en="Overseas speakers: please also fill the travel schedule below. Domestic speakers only need the lecture title(s)." data-ko="해외 연자는 아래 여행 일정도 입력해 주세요. 국내 연자는 강의 제목만 입력하면 됩니다.">Overseas speakers: please also fill the travel schedule below.</div>
+                </div>
+
+                <!-- 연자 정보 -->
+                <div class="tp-sec">
                     <div class="tp-sec-t" data-en="Your information" data-ko="연자 정보">Your information</div>
                     <div class="tp-grid2">
                         <div class="tp-field"><label data-en="Name (English)" data-ko="이름 (영문)">Name (English)</label><input id="tpNameEn"></div>
@@ -84,8 +94,8 @@
                     </div>
                 </div>
 
-                <!-- 여행 일정 -->
-                <div class="tp-sec">
+                <!-- 여행 일정 (해외 연자) -->
+                <div class="tp-sec" id="tpTravelSec">
                     <div class="tp-sec-t" data-en="✈️ Travel schedule" data-ko="✈️ 여행 일정">✈️ Travel schedule</div>
                     <div class="tp-field">
                         <label data-en="Is your flight schedule confirmed?" data-ko="항공 일정이 확정되었나요?">Is your flight schedule confirmed?</label>
@@ -96,19 +106,24 @@
                     </div>
                     <div id="tpDates">
                         <div class="tp-grid2">
-                            <div class="tp-field"><label data-en="Arrival date" data-ko="도착일">Arrival date</label><input id="tpArrDate" type="date" onchange="calcNights()"></div>
-                            <div class="tp-field"><label data-en="Arrival time (optional)" data-ko="도착 시각(선택)">Arrival time (optional)</label><input id="tpArrTime" type="time"></div>
+                            <div class="tp-field"><label data-en="Arrival date" data-ko="도착일">Arrival date</label><input id="tpArrDate" type="date" lang="en" onchange="calcNights()"></div>
+                            <div class="tp-field"><label data-en="Arrival time (optional)" data-ko="도착 시각(선택)">Arrival time (optional)</label><input id="tpArrTime" type="time" lang="en"></div>
                         </div>
                         <div class="tp-grid2">
-                            <div class="tp-field"><label data-en="Departure date" data-ko="출발일">Departure date</label><input id="tpDepDate" type="date" onchange="calcNights()"></div>
-                            <div class="tp-field"><label data-en="Departure time (optional)" data-ko="출발 시각(선택)">Departure time (optional)</label><input id="tpDepTime" type="time"></div>
+                            <div class="tp-field"><label data-en="Departure date" data-ko="출발일">Departure date</label><input id="tpDepDate" type="date" lang="en" onchange="calcNights()"></div>
+                            <div class="tp-field"><label data-en="Departure time (optional)" data-ko="출발 시각(선택)">Departure time (optional)</label><input id="tpDepTime" type="time" lang="en"></div>
                         </div>
                         <div class="tp-field"><span class="tp-nights" id="tpNights"></span></div>
                         <div class="tp-field"><label data-en="Flight info (optional)" data-ko="항공편 정보(선택)">Flight info (optional)</label><input id="tpFlight" placeholder="e.g. KE123 / arr 14:30"></div>
                     </div>
                     <div class="tp-grid2">
-                        <div class="tp-field"><label data-en="Companions (number)" data-ko="동반자 수">Companions (number)</label><input id="tpComp" type="number" min="0" value="0"></div>
+                        <div class="tp-field"><label data-en="Companions (number)" data-ko="동반자 수">Companions (number)</label><input id="tpComp" type="number" min="0" value="0" onchange="onComp()" oninput="onComp()"></div>
                         <div class="tp-field"><label data-en="Nights (manual, if not sure)" data-ko="숙박 박수(미정 시 수기)">Nights</label><input id="tpNightsManual" type="number" min="0" placeholder="e.g. 2"></div>
+                    </div>
+                    <div class="tp-field" id="tpCompInfoWrap" style="display:none">
+                        <label data-en="Companion details" data-ko="동반자 정보">Companion details</label>
+                        <textarea id="tpCompInfo" rows="3" data-en-ph="e.g. name, relationship, passport name per companion" data-ko-ph="예: 동반자별 성함·관계·여권 영문명 등"></textarea>
+                        <div class="tp-hint" data-en="Please list details for each companion (fields to be confirmed by the committee)." data-ko="동반자별 정보를 적어주세요. (필요 항목은 추후 사무국에서 안내드립니다)">Please list details for each companion.</div>
                     </div>
                     <div class="tp-field"><label data-en="Requests (hotel, dietary, etc.)" data-ko="요청사항(숙소·식이 등)">Requests</label><textarea id="tpReq" rows="2"></textarea></div>
                     <div class="tp-field"><label data-en="Flight ticket capture (image/PDF, optional)" data-ko="항공권 캡처(이미지/PDF, 선택)">Flight ticket</label><input id="tpTicket" type="file" accept="image/*,application/pdf"><div class="tp-hint" data-en="Upload a screenshot of your e-ticket if available." data-ko="항공권(e-ticket) 캡처가 있으면 올려주세요.">Upload a screenshot of your e-ticket if available.</div></div>
@@ -121,8 +136,8 @@
                     <button type="button" class="tp-add" onclick="addLecture()" data-en="+ Add another lecture" data-ko="+ 강의 추가">+ Add another lecture</button>
                 </div>
 
-                <!-- 서류 -->
-                <div class="tp-sec">
+                <!-- 서류 (해외 연자) -->
+                <div class="tp-sec" id="tpDocsSec">
                     <div class="tp-sec-t" data-en="📄 Documents (optional)" data-ko="📄 서류(선택)">📄 Documents</div>
                     <div class="tp-field"><label data-en="CV (image/PDF)" data-ko="CV (이미지/PDF)">CV</label><input id="tpCv" type="file" accept="image/*,application/pdf"></div>
                     <div class="tp-hint" data-en="Lecture abstract can be attached under each lecture above." data-ko="강의 초록은 위의 각 강의 항목에서 첨부할 수 있습니다.">Lecture abstract can be attached under each lecture above.</div>

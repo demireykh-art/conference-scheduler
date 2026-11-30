@@ -31,10 +31,35 @@
             const v = l === 'ko' ? el.getAttribute('data-ko') : el.getAttribute('data-en');
             if (v != null) el.textContent = v;
         });
+        // placeholder 다국어 (data-en-ph / data-ko-ph)
+        document.querySelectorAll('[data-en-ph]').forEach(el => {
+            const v = l === 'ko' ? el.getAttribute('data-ko-ph') : el.getAttribute('data-en-ph');
+            if (v != null) el.setAttribute('placeholder', v);
+        });
+        // 달력(날짜·시간)은 항상 영어로 표시 — 문서 lang 변경에 영향받지 않게 고정
+        document.querySelectorAll('#tpDates input[type="date"], #tpDates input[type="time"]').forEach(el => el.setAttribute('lang', 'en'));
         $('tpSub').innerHTML = l === 'ko'
-            ? (CONF_TITLE ? '<b>' + esc(CONF_TITLE) + '</b> · ' : '') + '여행 일정·강의·서류를 입력해 <b>제출</b>해 주세요. 제출하면 학회 시스템에 반영됩니다.'
-            : (CONF_TITLE ? '<b>' + esc(CONF_TITLE) + '</b> · ' : '') + 'Please fill in your travel, lecture and documents, then <b>Submit</b>.';
-        $('tpTitle').textContent = l === 'ko' ? '연자 여행·강의 제출' : 'Speaker Travel & Lecture';
+            ? (CONF_TITLE ? '<b>' + esc(CONF_TITLE) + '</b> · ' : '') + '강의 제목(해외 연자는 여행 일정·서류 포함)을 입력해 <b>제출</b>해 주세요. 제출하면 학회 시스템에 반영됩니다.'
+            : (CONF_TITLE ? '<b>' + esc(CONF_TITLE) + '</b> · ' : '') + 'Please submit your lecture title (overseas speakers: also travel & documents), then <b>Submit</b>.';
+        $('tpTitle').textContent = l === 'ko' ? '강의·일정 제출' : 'Lecture & Travel Submission';
+    };
+
+    // 국내/해외 전환 — 해외일 때만 여행 일정·서류 표시
+    window.onMode = function () {
+        const el = document.querySelector('input[name="tpmode"]:checked');
+        const mode = el ? el.value : 'domestic';
+        document.querySelectorAll('#tpMode label').forEach(l => l.classList.toggle('on', l.getAttribute('data-val') === mode));
+        const overseas = mode === 'overseas';
+        const tv = $('tpTravelSec'), dc = $('tpDocsSec');
+        if (tv) tv.style.display = overseas ? '' : 'none';
+        if (dc) dc.style.display = overseas ? '' : 'none';
+    };
+    function currentMode() { const el = document.querySelector('input[name="tpmode"]:checked'); return el ? el.value : 'domestic'; }
+
+    // 동반자 수 >= 1 이면 동반자 정보 입력란 표시
+    window.onComp = function () {
+        const n = Number(($('tpComp') || {}).value) || 0;
+        const w = $('tpCompInfoWrap'); if (w) w.style.display = n >= 1 ? '' : 'none';
     };
 
     function lecRow(data) {
@@ -111,6 +136,8 @@
             lecRow();   // 기본 강의 1행
             setLang('en');
             onStatus();
+            onMode();   // 기본 국내 → 여행·서류 숨김
+            onComp();
             $('tpForm').style.display = '';
         });
     }
@@ -118,6 +145,8 @@
     window.submitTrip = async function () {
         const nameEn = $('tpNameEn').value.trim(), nameKo = $('tpNameKo').value.trim();
         if (!nameEn && !nameKo) { setMsg(LANG === 'ko' ? '이름을 입력해 주세요.' : 'Please enter your name.', 'tp-err'); return; }
+        const mode = currentMode();                 // 'domestic' | 'overseas'
+        const overseas = mode === 'overseas';
         const status = document.querySelector('input[name="tpst"]:checked').value;
         // 강의 행 수집(제목 또는 종류가 있으면 포함)
         const lecEls = [...document.querySelectorAll('#tpLectures .tp-lec')].map(d => ({
@@ -131,35 +160,47 @@
             abstractFile: pickFile('.lec-abstract', d)
         })).filter(l => l.title || l.type);
 
+        // 국내 연자는 강의가 제출의 핵심 → 최소 1건 필요(미정이면 '강의 종류'라도)
+        if (!overseas && !lecEls.length) {
+            setMsg(LANG === 'ko' ? '강의를 1개 이상 입력해 주세요. (제목 미정이면 강의 종류라도 입력)' : 'Please enter at least one lecture (topic/type if title undecided).', 'tp-err');
+            return;
+        }
+
         $('tpSubmitBtn').disabled = true;
         setMsg(LANG === 'ko' ? '업로드·제출 중… (파일이 크면 잠시 걸립니다)' : 'Uploading & submitting…');
         try {
-            // 파일 업로드 (항공권·CV·강의별 초록)
-            const ticketUrl = await uploadFile('ticket', pickFile('#tpTicket'));
-            const cvFileUrl = await uploadFile('cv', pickFile('#tpCv'));
+            // 파일 업로드 — 해외 연자만(국내는 여행·서류 숨김)
+            const ticketUrl = overseas ? await uploadFile('ticket', pickFile('#tpTicket')) : '';
+            const cvFileUrl = overseas ? await uploadFile('cv', pickFile('#tpCv')) : '';
             const lectures = [];
             for (let i = 0; i < lecEls.length; i++) {
                 const l = lecEls[i];
                 const abstractUrl = await uploadFile('lec' + i + '_abstract', l.abstractFile);
                 lectures.push({ title: l.title, type: l.type, sponsor: l.sponsor, lang: l.lang, duration: l.duration, note: l.note, abstractUrl: abstractUrl });
             }
+            // 여행 정보: 해외는 입력값, 국내는 status:'domestic' 로 표시(제출함이 국내로 처리 → 여행 저장 없이 강의만 등록)
+            const travel = overseas ? {
+                status,
+                arriveDate: status === 'confirmed' ? $('tpArrDate').value : '',
+                arriveTime: status === 'confirmed' ? $('tpArrTime').value : '',
+                departDate: status === 'confirmed' ? $('tpDepDate').value : '',
+                departTime: status === 'confirmed' ? $('tpDepTime').value : '',
+                nights: Number($('tpNightsManual').value) || 0,
+                companions: Number($('tpComp').value) || 0,
+                companionInfo: (Number($('tpComp').value) || 0) >= 1 ? $('tpCompInfo').value.trim() : '',
+                flight: $('tpFlight').value.trim(),
+                requests: $('tpReq').value.trim(),
+                ticketUrl: ticketUrl
+            } : { status: 'domestic' };
             const entry = {
                 confId: CONF_ID, speakerId: SPK_ID, nameEn, nameKo,
                 affiliationEn: $('tpAffEn').value.trim(), nationality: $('tpNat').value.trim(),
                 email: $('tpEmail').value.trim(), phone: $('tpPhone').value.trim(),
                 cvFileUrl: cvFileUrl,
-                travel: {
-                    status,
-                    arriveDate: status === 'confirmed' ? $('tpArrDate').value : '',
-                    arriveTime: status === 'confirmed' ? $('tpArrTime').value : '',
-                    departDate: status === 'confirmed' ? $('tpDepDate').value : '',
-                    departTime: status === 'confirmed' ? $('tpDepTime').value : '',
-                    nights: Number($('tpNightsManual').value) || 0,
-                    companions: Number($('tpComp').value) || 0,
-                    flight: $('tpFlight').value.trim(),
-                    requests: $('tpReq').value.trim(),
-                    ticketUrl: ticketUrl
-                },
+                // 국내 연자만 source:'link' — 제출함 travelLine 이 '국내 연자(개인 링크)'로 표시.
+                // 해외는 source 미설정 → 기존 해외 처리(여행 일정 저장) 그대로.
+                source: overseas ? null : 'link',
+                travel,
                 lectures,
                 note: $('tpNote').value.trim(),
                 lang: LANG, status: 'pending',
