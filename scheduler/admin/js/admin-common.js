@@ -451,49 +451,36 @@ window.confirmDialog = function (message, { danger = false, okText = '확인' } 
    ------------------------------------------------------------ */
 const SIDE_MENU = [
     {
-        group: '학술대회 · 행사', items: [
+        group: '강의', gkey: 'lec', collapsible: true, items: [
             { key: 'timetable', label: '🗓️ 시간표' },
-            { key: 'lectures', label: '📚 강의 관리', href: 'lectures.html' },
+            { key: 'lectures', label: '📚 강의 관리', href: 'lectures.html' }
+        ]
+    },
+    {
+        group: '연자', gkey: 'spk', collapsible: true, items: [
             { key: 'speakers', label: '🧑‍⚕️ 전체 연자 리스트', href: 'speakers.html' },
-            { key: 'spkdupes', label: '🔍 중복 연자 점검', href: 'speaker-dupes.html' },
             { key: 'spksched', label: '🗂️ 연자별 강의 일정', href: 'speaker-schedule.html' },
             { key: 'special', label: '🎟️ 특별행사 참석명단', href: 'special-events.html' },
+            { key: 'spkdupes', label: '🔍 중복 연자 점검', href: 'speaker-dupes.html' }
+        ]
+    },
+    {
+        group: '참여사', gkey: 'ptn', collapsible: true, items: [
             { key: 'partners', label: '🏢 행사별 참여사 관리', href: 'partners.html' },
             { key: 'booth', label: '🏅 부스 등급별 혜택', href: 'booth-benefits.html' },
-            { key: 'sponsor', label: '🎤 스폰서 강의 점검', href: 'sponsor-roster.html' },
-            { key: 'feedback', label: '🏆 인기 강의(설문)', href: 'feedback.html' },
-            { key: 'poster', label: '🖼️ 연자 포스터 생성', href: 'poster.html' },
-            { key: 'aslsweek', label: '📆 ASLS Week 관리', href: 'asls-week.html' },
-            { key: 'registrants', label: '등록자 관리' },
-            { key: 'foreign', label: '외국인 등록자 관리' },
-            { key: 'abstracts', label: '초록/간행물 관리' }
+            { key: 'sponsor', label: '🎤 스폰서 강의 점검', href: 'sponsor-roster.html' }
         ]
     },
     {
-        group: '카카오 · 알림', items: [
-            { key: 'kakao', label: '카카오 알림톡 관리' },
-            { key: 'templates', label: '브랜드 메시지 템플릿 관리' },
-            { key: 'kakao-join', label: '가입·학술대회 카카오 알림' }
-        ]
-    },
-    {
-        group: '사이트', items: [
-            { key: 'popup', label: '팝업 관리' },
-            { key: 'greeting', label: '인사말 관리' },
-            { key: 'rules', label: '회칙 관리' },
-            { key: 'office', label: '사무국 안내' },
-            { key: 'board', label: '게시판 통합 관리' }
-        ]
-    },
-    {
-        group: '관리', items: [
-            { key: 'cvinbox', label: '📥 CV 제출함', href: 'cv-inbox.html' },
+        group: '관리', gkey: 'mng', collapsible: true, items: [
+            { key: 'poster', label: '🖼️ 연자 포스터 생성', href: 'poster.html', editOnly: true },
             { key: 'tripinbox', label: '📨 강의·일정 제출함 (승인)', href: 'trip-inbox.html' },
             { key: 'activity', label: '🕘 변경이력', href: 'activity.html' },
             { key: 'users', label: '👥 사용자 관리', href: 'users.html', adminOnly: true },
             { key: 'guide', label: '📘 스케쥴러 사용방법', href: 'https://app.notion.com/p/3a28bb6212958047bfc7cdff64b732bf', external: true }
         ]
     }
+    // 숨김(메뉴에서 제외): 인기 강의(설문)·ASLS Week 관리·CV 제출함 — 페이지는 유지(직접 URL 접근 가능)
 ];
 
 window.renderSidebar = function (activeKey) {
@@ -503,18 +490,27 @@ window.renderSidebar = function (activeKey) {
     const timetableHref = lastConf ? `timetable.html?id=${lastConf}` : 'timetable.html';
 
     const links = SIDE_MENU.map(g => {
-        // 아직 개발 전(href 없는) 항목은 숨김 — 나중에 href 연결 시 다시 표시됨
-        const visible = g.items.filter(it => it.href || it.key === 'timetable');
-        if (!visible.length) return '';   // 항목이 전부 숨겨진 그룹(카카오·알림, 사이트)은 제목도 숨김
+        const visible = g.items.filter(it => (it.href || it.key === 'timetable') && !it.hidden);
+        if (!visible.length) return '';
         const items = visible.map(it => {
             const active = it.key === activeKey ? ' active' : '';
             const href = it.key === 'timetable' ? timetableHref : it.href;
             const ext = it.external ? ' target="_blank" rel="noopener"' : '';
-            // 관리자 전용 링크는 기본 숨김 → 관리자 확인 시 노출 (applyAdminOnlyLinks)
-            const adm = it.adminOnly ? ' admin-only' : '';
-            const hide = it.adminOnly ? ' style="display:none"' : '';
-            return `<a class="side-link${active}${adm}" href="${href}"${ext}${hide}>${escapeHtml(it.label)}</a>`;
+            // 관리자/편집자 전용 링크는 기본 숨김 → 확인 시 노출 (applyAdminOnlyLinks / applyEditOnlyLinks)
+            const roleCls = it.adminOnly ? ' admin-only' : (it.editOnly ? ' edit-only' : '');
+            const hide = (it.adminOnly || it.editOnly) ? ' style="display:none"' : '';
+            return `<a class="side-link${active}${roleCls}" href="${href}"${ext}${hide}>${escapeHtml(it.label)}</a>`;
         }).join('');
+        if (g.collapsible) {
+            const gid = g.gkey || g.group;
+            const hasActive = visible.some(it => it.key === activeKey);
+            let open = true;
+            try { if (localStorage.getItem('asls_side_' + gid) === '0') open = false; } catch (e) { }
+            if (hasActive) open = true;   // 현재 페이지가 속한 그룹은 펼친다
+            return `<div class="side-group collapsible${open ? ' open' : ''}" data-group="${escapeHtml(gid)}">`
+                + `<button type="button" class="side-group-label side-toggle" onclick="toggleSideGroup('${escapeHtml(gid)}')"><span>${escapeHtml(g.group)}</span><span class="side-chev">▾</span></button>`
+                + `<div class="side-group-items">${items}</div></div>`;
+        }
         return `<div class="side-group-label">${escapeHtml(g.group)}</div>${items}`;
     }).join('');
 
@@ -530,13 +526,27 @@ window.renderSidebar = function (activeKey) {
         </aside>`;
 };
 
+// 사이드바 그룹 접기/펼치기 (localStorage에 상태 저장)
+window.toggleSideGroup = function (gid) {
+    const g = document.querySelector(`.side-group[data-group="${gid}"]`);
+    if (!g) return;
+    const open = g.classList.toggle('open');
+    try { localStorage.setItem('asls_side_' + gid, open ? '1' : '0'); } catch (e) { }
+};
+
 // 관리자 전용 사이드바 링크(사용자 관리 등) 표시 제어 — 관리자만 노출
 window.applyAdminOnlyLinks = function () {
     const isAdmin = !!(window.AdminAuth && AdminAuth.isAdmin && AdminAuth.isAdmin());
     document.querySelectorAll('.side-link.admin-only').forEach(a => { a.style.display = isAdmin ? '' : 'none'; });
 };
-document.addEventListener('admin-auth-change', window.applyAdminOnlyLinks);
-if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(window.applyAdminOnlyLinks);
+// 편집자/관리자(사무국) 전용 링크(연자 포스터 생성 등) 표시 제어
+window.applyEditOnlyLinks = function () {
+    const canEdit = !!(window.AdminAuth && AdminAuth.canEdit && AdminAuth.canEdit());
+    document.querySelectorAll('.side-link.edit-only').forEach(a => { a.style.display = canEdit ? '' : 'none'; });
+};
+function applyRoleLinks() { window.applyAdminOnlyLinks(); window.applyEditOnlyLinks(); }
+document.addEventListener('admin-auth-change', applyRoleLinks);
+if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(applyRoleLinks);
 
 /* ------------------------------------------------------------
    제품 분류 (하드코딩) — 파트너사 제품 등록/강의에서 공용
