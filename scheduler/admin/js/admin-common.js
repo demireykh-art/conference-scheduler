@@ -466,7 +466,8 @@ const SIDE_MENU = [
     },
     {
         group: '참여사', gkey: 'ptn', collapsible: true, items: [
-            { key: 'partners', label: '🏢 행사별 참여사 관리', href: 'partners.html' },
+            { key: 'partnerspool', label: '🏢 전체 참여사 리스트', href: 'partners-pool.html' },
+            { key: 'partners', label: '🗂️ 행사별 참여사 관리', href: 'partners.html' },
             { key: 'booth', label: '🏅 부스 등급별 혜택', href: 'booth-benefits.html' },
             { key: 'sponsor', label: '🎤 스폰서 강의 점검', href: 'sponsor-roster.html' }
         ]
