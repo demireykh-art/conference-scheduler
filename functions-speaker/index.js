@@ -291,3 +291,7 @@ exports.submitLecture = onCall({ region: 'asia-northeast3', timeoutSeconds: 30 }
   console.log('submitLecture', { confId, speakerId: caller.speakerId, key: ref.key });
   return { ok: true, id: ref.key };
 });
+
+
+/* 저녁 간담회 매칭 — rtCompany(회사 링크) · rtDirector(이사) · rtAdmin(사무국). 상세는 roundtable.js */
+Object.assign(exports, require('./roundtable')({ admin, HttpsError, onCall, boardUser, ServerValue }));
