@@ -108,6 +108,57 @@ document.getElementById('spkSearch').addEventListener('input', e => {
     sel.addEventListener('change', () => { SPK_SORT = sel.value; renderSpeakers(); });
 })();
 
+// ASLS 관계자 구분 필터 (엠베서더/임원/고문/좌장/관계자전체)
+let SPK_ROLE = '';
+window.onSpkRoleFilter = function () {
+    const sel = document.getElementById('spkRoleFilter');
+    SPK_ROLE = sel ? sel.value : '';
+    renderSpeakers();
+};
+function matchRole(s, role) {
+    switch (role) {
+        case 'asls': return isAslsStaff(s) || !!s.roleModerator;
+        case 'amb': return !!s.roleAmb;
+        case 'exec': return !!s.roleExec;
+        case 'advisor': return !!s.roleAdvisor;
+        case 'moderator': return !!s.roleModerator;
+        default: return true;
+    }
+}
+const SPK_ROLE_LABEL = { asls: 'ASLS관계자', amb: '엠베서더', exec: 'ASLS임원', advisor: 'ASLS고문', moderator: '좌장' };
+
+// 현재 검색어 + 구분 필터가 적용된 연자 목록 (렌더·엑셀 공용)
+function filteredSpeakers() {
+    const q = SPK_SEARCH;
+    let list = q
+        ? SPEAKERS.filter(s => [s.nameKo, s.nameEn, s.affiliationKo, s.affiliationEn]
+            .some(v => (v || '').toLowerCase().includes(q)))
+        : SPEAKERS.slice();
+    if (SPK_ROLE) list = list.filter(s => matchRole(s, SPK_ROLE));
+    return sortList(list, SPK_SORT, 'nameKo');
+}
+
+// 현재 필터(검색+구분) 명단을 엑셀로 내려받기
+window.exportSpeakersExcel = function () {
+    if (typeof XLSX === 'undefined') { Toast.error('엑셀 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.'); return; }
+    const list = filteredSpeakers();
+    if (!list.length) { Toast.warning('내려받을 연자가 없습니다. (검색/구분 필터 확인)'); return; }
+    const roleText = s => [s.roleExec && 'ASLS 임원', s.roleAdvisor && 'ASLS 고문', s.roleAmb && '엠베서더', s.roleModerator && '좌장'].filter(Boolean).join(', ');
+    const head = ['이름(국문)', '이름(영문)', '소속(국문)', '소속(영문)', '국적', 'ASLS 구분', '이메일', '휴대폰'];
+    const rows = list.map(s => [
+        s.nameKo || '', s.nameEn || '', s.affiliationKo || '', s.affiliationEn || '',
+        s.nationalityKo || s.nationalityEn || '', roleText(s), s.email || '', s.phone || ''
+    ]);
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
+    ws['!cols'] = [{ wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 16 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '연자');
+    const tag = SPK_ROLE && SPK_ROLE_LABEL[SPK_ROLE] ? '_' + SPK_ROLE_LABEL[SPK_ROLE] : '';
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    XLSX.writeFile(wb, `연자리스트${tag}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`);
+    Toast.success(`엑셀 ${list.length}명 다운로드${tag ? ' (' + SPK_ROLE_LABEL[SPK_ROLE] + ')' : ''}`);
+};
+
 // ASLS 관계자 여부 및 배지
 window.isAslsStaff = function (s) { return !!(s && (s.roleExec || s.roleAdvisor || s.roleAmb)); };
 function aslsBadges(s) {
@@ -121,17 +172,14 @@ function aslsBadges(s) {
 
 function renderSpeakers() {
     document.getElementById('spkCount').textContent = SPEAKERS.length;
-    const q = SPK_SEARCH;
-    let list = q
-        ? SPEAKERS.filter(s => [s.nameKo, s.nameEn, s.affiliationKo, s.affiliationEn]
-            .some(v => (v || '').toLowerCase().includes(q)))
-        : SPEAKERS.slice();
-    list = sortList(list, SPK_SORT, 'nameKo');
+    const list = filteredSpeakers();
+    const shown = document.getElementById('spkShownCount');
+    if (shown) shown.textContent = list.length;
 
     const body = document.getElementById('spkBody');
     if (!list.length) {
         body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:40px">
-            ${SPEAKERS.length ? '검색 결과가 없습니다.' : '등록된 연자가 없습니다. <b>+ 연자 등록</b>으로 추가하세요.'}</td></tr>`;
+            ${SPEAKERS.length ? '검색/구분 필터 결과가 없습니다.' : '등록된 연자가 없습니다. <b>+ 연자 등록</b>으로 추가하세요.'}</td></tr>`;
         return;
     }
     body.innerHTML = list.map(s => `
