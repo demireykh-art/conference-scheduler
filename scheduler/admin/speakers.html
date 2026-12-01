@@ -11,6 +11,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
@@ -30,11 +31,20 @@
                 </div>
                 <div class="toolbar-row">
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                        <input type="text" id="spkSearch" placeholder="🔍 이름/소속 검색" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:0.86rem;width:260px">
+                        <input type="text" id="spkSearch" placeholder="🔍 이름/소속 검색" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:0.86rem;width:220px">
+                        <select id="spkRoleFilter" onchange="onSpkRoleFilter()" title="ASLS 관계자 구분으로 명단 뽑기" style="padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.84rem">
+                            <option value="">전체 연자</option>
+                            <option value="asls">⭐ ASLS 관계자 전체</option>
+                            <option value="amb">엠베서더</option>
+                            <option value="exec">ASLS 임원</option>
+                            <option value="advisor">ASLS 고문</option>
+                            <option value="moderator">좌장(사회 가능)</option>
+                        </select>
                         <select id="spkSort" style="padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.84rem"></select>
-                        <span style="color:var(--text-dim);font-size:0.85rem">총 <span id="spkCount">0</span>명</span>
+                        <span style="color:var(--text-dim);font-size:0.85rem">표시 <span id="spkShownCount">0</span> / 총 <span id="spkCount">0</span>명</span>
                     </div>
                     <div style="display:flex;gap:8px">
+                        <button class="btn" onclick="exportSpeakersExcel()" title="현재 보이는(검색·구분 필터 적용된) 명단을 엑셀로 내려받기">📊 엑셀 다운로드</button>
                         <button class="btn" onclick="exportSpeakersBackup()" title="연자 전체를 JSON으로 저장(안전용 백업)">💾 연자 백업</button>
                         <button class="btn btn-danger-ghost" id="btnMigrateContacts" style="display:none" onclick="migrateContacts()">🔒 연락처 비공개 전환</button>
                         <!-- 사진 Storage 일괄 이전(일회성) — 완료되어 숨김. 백업 복원 등으로 base64가 다시 생기면
