@@ -165,18 +165,27 @@ function migrateColumns() {
 
 function renderTable() {
     const t = document.getElementById('boothTable');
+    const lastCol = BOOTH.columns.length - 1, lastGrade = BOOTH.grades.length - 1;
     const head = `<thead><tr>
         <th class="booth-th booth-corner">부스등급</th>
         ${BOOTH.columns.map((c, ci) => `<th class="booth-th">
-            <span class="booth-colname" contenteditable="true" data-col="${ci}">${escapeHtml(c)}</span>
-            <button class="booth-del" title="열 삭제" onclick="delColumn(${ci})">×</button>
+            <span class="booth-colname" contenteditable="true" title="클릭해 이름 수정" data-col="${ci}">${escapeHtml(c)}</span>
+            <span class="booth-ctrls">
+                <button class="booth-move" title="왼쪽으로 이동" onclick="moveColumn(${ci},-1)" ${ci === 0 ? 'disabled' : ''}>◀</button>
+                <button class="booth-move" title="오른쪽으로 이동" onclick="moveColumn(${ci},1)" ${ci === lastCol ? 'disabled' : ''}>▶</button>
+                <button class="booth-del" title="열 삭제" onclick="delColumn(${ci})">✕</button>
+            </span>
         </th>`).join('')}
     </tr></thead>`;
 
     const body = `<tbody>${BOOTH.grades.map((g, gi) => `<tr>
         <td class="booth-grade-td">
             <b class="booth-gradename" contenteditable="true" data-grade="${gi}">${escapeHtml(g)}</b>
-            <button class="booth-del" title="행 삭제" onclick="delGrade(${gi})">×</button>
+            <span class="booth-ctrls">
+                <button class="booth-move" title="위로 이동" onclick="moveGrade(${gi},-1)" ${gi === 0 ? 'disabled' : ''}>▲</button>
+                <button class="booth-move" title="아래로 이동" onclick="moveGrade(${gi},1)" ${gi === lastGrade ? 'disabled' : ''}>▼</button>
+                <button class="booth-del" title="행 삭제" onclick="delGrade(${gi})">✕</button>
+            </span>
         </td>
         ${BOOTH.columns.map(c => `<td class="booth-cell-td">
             <input class="booth-cell" type="text" value="${escapeHtml(cellVal(g, c))}"
@@ -252,6 +261,30 @@ window.renameColumn = function (ci, name) {
     });
     saveAll();
     logActivity('update', 'booth', `부스 혜택 열 이름 "${old}" → "${name}"`, { confId: CONF_ID, confTitle: ctitle() });
+};
+
+// 열(혜택) 좌우 이동 — 셀은 열 이름으로 저장되므로 배열 순서만 바꾸면 됨
+window.moveColumn = function (ci, dir) {
+    if (!AdminAuth.requireEdit() || !requireConf()) return;
+    const j = ci + dir;
+    if (j < 0 || j >= BOOTH.columns.length) return;
+    const a = BOOTH.columns;
+    const moved = a[ci];
+    a.splice(ci, 1); a.splice(j, 0, moved);
+    saveAll();
+    logActivity('update', 'booth', `부스 혜택 열 "${moved}" 위치 이동`, { confId: CONF_ID, confTitle: ctitle() });
+};
+
+// 등급(행) 위아래 이동
+window.moveGrade = function (gi, dir) {
+    if (!AdminAuth.requireEdit() || !requireConf()) return;
+    const j = gi + dir;
+    if (j < 0 || j >= BOOTH.grades.length) return;
+    const a = BOOTH.grades;
+    const moved = a[gi];
+    a.splice(gi, 1); a.splice(j, 0, moved);
+    saveAll();
+    logActivity('update', 'booth', `부스 등급 "${moved}" 위치 ${dir < 0 ? '위로' : '아래로'} 이동`, { confId: CONF_ID, confTitle: ctitle() });
 };
 
 window.addGrade = function () {
