@@ -316,9 +316,17 @@ function renderPartners() {
             || partnerProducts(p).some(pr => [pr.nameKo, pr.nameEn].some(v => (v || '').toLowerCase().includes(q))))
         : PARTNERS.slice();
     // 참가 현황별 보기: 전체 / 본행사 참가 / 신청전 / 미참가
-    if (statusMode === 'joined') list = list.filter(p => CONF_PARTNERS.has(p.id));
-    else if (statusMode === 'pre') list = list.filter(p => PRE_PARTNERS.has(p.id));
-    else if (statusMode === 'none') list = list.filter(p => !CONF_PARTNERS.has(p.id) && !PRE_PARTNERS.has(p.id));
+    // ★ 검색 중에는 '참가 현황' 필터를 적용하지 않는다 — 이름으로 찾을 땐 참가 여부와 무관하게 전부 보여야
+    //   (안 그러면 "이미 등록됐다는데 검색엔 안 보임" 같은 혼란이 생김)
+    const noteEl = document.getElementById('ptnFilterNote');
+    if (q) {
+        if (noteEl) noteEl.textContent = statusMode ? '🔎 검색 중에는 ‘참가 현황’ 필터를 무시합니다' : '';
+    } else {
+        if (noteEl) noteEl.textContent = '';
+        if (statusMode === 'joined') list = list.filter(p => CONF_PARTNERS.has(p.id));
+        else if (statusMode === 'pre') list = list.filter(p => PRE_PARTNERS.has(p.id));
+        else if (statusMode === 'none') list = list.filter(p => !CONF_PARTNERS.has(p.id) && !PRE_PARTNERS.has(p.id));
+    }
     list = sortList(list, PTN_SORT, 'nameKo');
 
     const body = document.getElementById('ptnBody');
@@ -497,7 +505,17 @@ window.savePartner = function () {
     if (!nameKo) { Toast.warning('파트너사 이름(국문)을 입력하세요.'); return; }
 
     const dup = PARTNERS.find(p => p.id !== PTN_EDIT_ID && (p.nameKo || '').trim() === nameKo);
-    if (dup) { Toast.warning('이미 등록된 파트너사입니다.'); return; }
+    if (dup) {
+        // 이미 있으면 "안 보인다"는 혼란이 없도록 검색·현황필터를 풀고 그 업체를 목록에 표시한다
+        try { localStorage.setItem('asls_ptnStatusFilter', ''); } catch (e) { }
+        const sf = document.getElementById('ptnStatusFilter'); if (sf) sf.value = '';
+        const sb = document.getElementById('ptnSearch'); if (sb) sb.value = dup.nameKo || nameKo;
+        PTN_SEARCH = (dup.nameKo || nameKo).toLowerCase();
+        closePartnerModal();
+        renderPartners();
+        Toast.info(`이미 등록된 참여사입니다 — 아래 목록에 "${dup.nameKo || nameKo}"를 표시했습니다. (참가 체크/등급은 이 행에서 설정)`);
+        return;
+    }
 
     const data = {
         nameKo,
