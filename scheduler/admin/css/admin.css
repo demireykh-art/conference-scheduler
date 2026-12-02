@@ -459,7 +459,7 @@ button.side-group-label.side-toggle:hover { color: var(--side-text); }
 .booth-colname { font-weight: 600; }
 .booth-colname, .booth-gradename { outline: none; padding: 1px 4px; border-radius: 4px; }
 .booth-colname:focus, .booth-gradename:focus { background: #fff8e0; }
-.booth-grade-td { position: relative; padding-right: 24px; min-width: 108px; }
+.booth-grade-td { position: relative; min-width: 120px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .booth-cell-td { padding: 6px 8px; }
 .booth-table input.booth-cell {
     width: 100%; text-align: center;
@@ -469,16 +469,19 @@ button.side-group-label.side-toggle:hover { color: var(--side-text); }
 .booth-table input.booth-cell::placeholder { color: #c8ccd4; }
 .booth-table input.booth-cell:hover { border-color: var(--border); }
 .booth-table input.booth-cell:focus { border-color: var(--primary); background: #fff; outline: none; box-shadow: 0 0 0 3px rgba(47,111,237,.1); }
-/* 삭제 ✕ — 평소 숨기고, 헤더/행에 마우스 올릴 때만 표시 */
-.booth-del {
-    background: none; border: none; color: #c2c8d0; cursor: pointer;
-    font-size: 0.95rem; line-height: 1; padding: 2px;
-    opacity: 0; transition: opacity .12s;
+/* 행/열 이동·삭제 컨트롤 — 항상 보이게(마우스 없이 터치·모바일에서도) */
+.booth-th .booth-colname { display: block; }
+.booth-ctrls { display: inline-flex; gap: 1px; align-items: center; flex: none; }
+.booth-th .booth-ctrls { display: flex; justify-content: center; margin-top: 3px; }
+.booth-move, .booth-del {
+    background: none; border: 1px solid transparent; color: #9aa3b0; cursor: pointer;
+    font-size: 0.8rem; line-height: 1; padding: 3px 5px; border-radius: 5px;
+    transition: background .1s, color .1s, border-color .1s;
 }
-.booth-del:hover { color: var(--danger); }
-.booth-th .booth-del { position: absolute; top: 6px; right: 6px; }
-.booth-grade-td .booth-del { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); }
-.booth-th:hover .booth-del, .booth-grade-td:hover .booth-del { opacity: 1; }
+.booth-move:hover { color: var(--primary); background: #eef3ff; border-color: #d4e0fb; }
+.booth-del { font-size: 0.95rem; }
+.booth-del:hover { color: var(--danger); background: #fdecec; border-color: #f3c2c2; }
+.booth-move:disabled { opacity: .3; cursor: default; background: none; border-color: transparent; }
 
 /* 파트너 등급 혜택 태그 */
 .grade-badge { display:inline-block; background:#efe9ff; color:#6b46c1; font-size:0.72rem; font-weight:600; padding:1px 8px; border-radius:999px; }

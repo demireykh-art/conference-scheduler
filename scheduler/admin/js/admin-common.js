@@ -466,16 +466,18 @@ const SIDE_MENU = [
     },
     {
         group: '참여사', gkey: 'ptn', collapsible: true, items: [
-            { key: 'partnerspool', label: '🏢 전체 참여사 리스트', href: 'partners-pool.html' },
-            { key: 'partners', label: '🗂️ 행사별 참여사 관리', href: 'partners.html' },
-            { key: 'booth', label: '🏅 부스 등급별 혜택', href: 'booth-benefits.html' },
-            { key: 'sponsor', label: '🎤 스폰서 강의 점검', href: 'sponsor-roster.html' }
+            // 참여사 관리는 사무국·관리자(편집 권한)만 — 전체 그룹 editOnly
+            { key: 'partnerspool', label: '🏢 전체 참여사 리스트', href: 'partners-pool.html', editOnly: true },
+            { key: 'partners', label: '🗂️ 행사별 참여사 관리', href: 'partners.html', editOnly: true },
+            { key: 'booth', label: '🏅 부스 등급별 혜택', href: 'booth-benefits.html', editOnly: true },
+            { key: 'sponsor', label: '🎤 스폰서 강의 점검', href: 'sponsor-roster.html', editOnly: true }
         ]
     },
     {
         group: '관리', gkey: 'mng', collapsible: true, items: [
+            // 사무국·관리자 전용. 단, 스케줄러 사용방법·변경이력은 전체 접속자도 볼 수 있게(플래그 없음)
             { key: 'poster', label: '🖼️ 연자 포스터 생성', href: 'poster.html', editOnly: true },
-            { key: 'tripinbox', label: '📨 강의·일정 제출함 (승인)', href: 'trip-inbox.html' },
+            { key: 'tripinbox', label: '📨 강의·일정 제출함 (승인)', href: 'trip-inbox.html', editOnly: true },
             { key: 'activity', label: '🕘 변경이력', href: 'activity.html' },
             { key: 'users', label: '👥 사용자 관리', href: 'users.html', adminOnly: true },
             { key: 'guide', label: '📘 스케쥴러 사용방법', href: 'https://app.notion.com/p/3a28bb6212958047bfc7cdff64b732bf', external: true }
@@ -508,7 +510,10 @@ window.renderSidebar = function (activeKey) {
             let open = true;
             try { if (localStorage.getItem('asls_side_' + gid) === '0') open = false; } catch (e) { }
             if (hasActive) open = true;   // 현재 페이지가 속한 그룹은 펼친다
-            return `<div class="side-group collapsible${open ? ' open' : ''}" data-group="${escapeHtml(gid)}">`
+            // 모든 항목이 권한 전용이면 처음엔 그룹째 숨겼다가, 권한 확인되면 applySideGroupVisibility 가 노출
+            const allRestricted = visible.every(it => it.adminOnly || it.editOnly);
+            const gHide = allRestricted ? ' style="display:none"' : '';
+            return `<div class="side-group collapsible${open ? ' open' : ''}" data-group="${escapeHtml(gid)}"${gHide}>`
                 + `<button type="button" class="side-group-label side-toggle" onclick="toggleSideGroup('${escapeHtml(gid)}')"><span>${escapeHtml(g.group)}</span><span class="side-chev">▾</span></button>`
                 + `<div class="side-group-items">${items}</div></div>`;
         }
@@ -545,7 +550,16 @@ window.applyEditOnlyLinks = function () {
     const canEdit = !!(window.AdminAuth && AdminAuth.canEdit && AdminAuth.canEdit());
     document.querySelectorAll('.side-link.edit-only').forEach(a => { a.style.display = canEdit ? '' : 'none'; });
 };
-function applyRoleLinks() { window.applyAdminOnlyLinks(); window.applyEditOnlyLinks(); }
+// 그룹 안에 (권한에 따라) 보이는 링크가 하나도 없으면 그룹 제목·토글까지 숨긴다 — 빈 '참여사' 머리글 방지
+window.applySideGroupVisibility = function () {
+    document.querySelectorAll('.side-group.collapsible').forEach(g => {
+        const links = g.querySelectorAll('.side-link');
+        if (!links.length) return;
+        const anyVisible = [...links].some(a => a.style.display !== 'none');
+        g.style.display = anyVisible ? '' : 'none';
+    });
+};
+function applyRoleLinks() { window.applyAdminOnlyLinks(); window.applyEditOnlyLinks(); window.applySideGroupVisibility(); }
 document.addEventListener('admin-auth-change', applyRoleLinks);
 if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(applyRoleLinks);
 
