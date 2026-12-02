@@ -163,72 +163,168 @@ function migrateColumns() {
     return true;
 }
 
+let EDIT_MODE = false;
+let dragSrc = null;   // { type:'grade'|'col', idx }
+
+window.toggleBoothEdit = function () {
+    if (!EDIT_MODE && !AdminAuth.requireEdit()) return;   // 보기 → 편집 전환 시 권한 확인
+    EDIT_MODE = !EDIT_MODE;
+    closeHeaderMenu();
+    renderTable();
+};
+function updateEditBtn() {
+    const b = document.getElementById('boothEditBtn');
+    if (b) {
+        b.textContent = EDIT_MODE ? '✅ 편집 끝내기' : '✏️ 표 편집';
+        b.classList.toggle('btn-primary', !EDIT_MODE);
+        b.classList.toggle('btn-dark', EDIT_MODE);
+    }
+    document.querySelectorAll('.booth-edit-only').forEach(el => { el.style.display = EDIT_MODE ? '' : 'none'; });
+    const tbl = document.getElementById('boothTable');
+    if (tbl) tbl.classList.toggle('booth-editing', EDIT_MODE);
+    const hint = document.getElementById('boothEditHint');
+    if (hint) hint.style.display = EDIT_MODE ? '' : 'none';
+}
+
 function renderTable() {
     const t = document.getElementById('boothTable');
-    const lastCol = BOOTH.columns.length - 1, lastGrade = BOOTH.grades.length - 1;
+    const handle = (type, idx) => `<span class="drag-handle" draggable="true" title="끌어서 이동 · 눌러서 메뉴(이름 수정·삭제)" data-type="${type}" data-idx="${idx}">⠿</span>`;
+
     const head = `<thead><tr>
         <th class="booth-th booth-corner">부스등급</th>
-        ${BOOTH.columns.map((c, ci) => `<th class="booth-th">
-            <span class="booth-colname" contenteditable="true" title="클릭해 이름 수정" data-col="${ci}">${escapeHtml(c)}</span>
-            <span class="booth-ctrls">
-                <button class="booth-move" title="왼쪽으로 이동" onclick="moveColumn(${ci},-1)" ${ci === 0 ? 'disabled' : ''}>◀</button>
-                <button class="booth-move" title="오른쪽으로 이동" onclick="moveColumn(${ci},1)" ${ci === lastCol ? 'disabled' : ''}>▶</button>
-                <button class="booth-del" title="열 삭제" onclick="delColumn(${ci})">✕</button>
-            </span>
+        ${BOOTH.columns.map((c, ci) => `<th class="booth-th" data-ci="${ci}">
+            ${EDIT_MODE ? handle('col', ci) : ''}
+            <span class="booth-colname" data-col="${ci}">${escapeHtml(c)}</span>
         </th>`).join('')}
     </tr></thead>`;
 
-    const body = `<tbody>${BOOTH.grades.map((g, gi) => `<tr>
+    const body = `<tbody>${BOOTH.grades.map((g, gi) => `<tr data-gi="${gi}">
         <td class="booth-grade-td">
-            <b class="booth-gradename" contenteditable="true" data-grade="${gi}">${escapeHtml(g)}</b>
-            <span class="booth-ctrls">
-                <button class="booth-move" title="위로 이동" onclick="moveGrade(${gi},-1)" ${gi === 0 ? 'disabled' : ''}>▲</button>
-                <button class="booth-move" title="아래로 이동" onclick="moveGrade(${gi},1)" ${gi === lastGrade ? 'disabled' : ''}>▼</button>
-                <button class="booth-del" title="행 삭제" onclick="delGrade(${gi})">✕</button>
-            </span>
+            ${EDIT_MODE ? handle('grade', gi) : ''}
+            <b class="booth-gradename" data-grade="${gi}">${escapeHtml(g)}</b>
         </td>
-        ${BOOTH.columns.map(c => `<td class="booth-cell-td">
-            <input class="booth-cell" type="text" value="${escapeHtml(cellVal(g, c))}"
-                   data-grade="${escapeHtml(g)}" data-col="${escapeHtml(c)}" placeholder="-">
-        </td>`).join('')}
+        ${BOOTH.columns.map(c => {
+        const v = cellVal(g, c);
+        return EDIT_MODE
+            ? `<td class="booth-cell-td"><input class="booth-cell" type="text" value="${escapeHtml(v)}" data-grade="${escapeHtml(g)}" data-col="${escapeHtml(c)}" placeholder="-"></td>`
+            : `<td class="booth-cell-td"><span class="booth-cell-view">${v ? escapeHtml(v) : '<span class="dim">-</span>'}</span></td>`;
+    }).join('')}
     </tr>`).join('')}</tbody>`;
 
     t.innerHTML = head + body;
-    bindEditing();
+    updateEditBtn();
+    if (EDIT_MODE) bindEditing();
+}
+
+function clearDragOver() { document.querySelectorAll('#boothTable .drag-over').forEach(el => el.classList.remove('drag-over')); }
+
+// 배열 순서 이동 (드래그 드롭 / 메뉴 공용)
+function reorder(type, from, to) {
+    if (from == null || from === to) return;
+    if (!AdminAuth.requireEdit() || !requireConf()) return;
+    const a = type === 'grade' ? BOOTH.grades : BOOTH.columns;
+    if (from < 0 || from >= a.length || to < 0 || to >= a.length) return;
+    const moved = a[from];
+    a.splice(from, 1); a.splice(to, 0, moved);
+    saveAll();
+    logActivity('update', 'booth', `부스 ${type === 'grade' ? '등급' : '혜택 열'} "${moved}" 순서 이동`, { confId: CONF_ID, confTitle: ctitle() });
 }
 
 function bindEditing() {
-    // 셀 값
+    // 셀 값 (편집 모드에서만 입력 가능)
     document.querySelectorAll('#boothTable .booth-cell').forEach(inp => {
         inp.addEventListener('change', () => {
-            if (!AdminAuth.requireEdit()) { renderTable(); return; }
-            if (!requireConf()) { renderTable(); return; }
+            if (!AdminAuth.requireEdit() || !requireConf()) { renderTable(); return; }
             const g = inp.dataset.grade, c = inp.dataset.col;
             boothRef().child('cells').child(g).child(c).set(inp.value.trim())
                 .then(() => logActivity('update', 'booth', `부스 혜택 [${g} · ${c}] → "${inp.value.trim()}"`, { confId: CONF_ID, confTitle: ctitle() }))
                 .catch(e => Toast.error('저장 실패: ' + e.message));
         });
     });
-    // 컬럼명
-    document.querySelectorAll('#boothTable .booth-colname').forEach(el => {
-        el.addEventListener('blur', () => {
-            const ci = Number(el.dataset.col);
-            const name = el.textContent.trim();
-            if (!name || name === BOOTH.columns[ci]) { el.textContent = BOOTH.columns[ci]; return; }
-            if (!AdminAuth.requireEdit()) { renderTable(); return; }
-            renameColumn(ci, name);
-        });
+    // ⠿ 손잡이: 드래그로 이동 / 클릭·우클릭으로 메뉴
+    document.querySelectorAll('#boothTable .drag-handle').forEach(h => {
+        const type = h.dataset.type, idx = Number(h.dataset.idx);
+        h.addEventListener('dragstart', e => { dragSrc = { type, idx }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(idx)); } catch (_) { } });
+        h.addEventListener('dragend', () => { dragSrc = null; clearDragOver(); });
+        h.addEventListener('click', e => { e.stopPropagation(); showHeaderMenu(e, type, idx); });
+        h.addEventListener('contextmenu', e => { e.stopPropagation(); showHeaderMenu(e, type, idx); });
     });
-    // 등급명
-    document.querySelectorAll('#boothTable .booth-gradename').forEach(el => {
-        el.addEventListener('blur', () => {
-            const gi = Number(el.dataset.grade);
-            const name = el.textContent.trim();
-            if (!name || name === BOOTH.grades[gi]) { el.textContent = BOOTH.grades[gi]; return; }
-            if (!AdminAuth.requireEdit()) { renderTable(); return; }
-            renameGrade(gi, name);
-        });
+    // 머리글 우클릭으로도 메뉴
+    document.querySelectorAll('#boothTable .booth-gradename').forEach(el => el.addEventListener('contextmenu', e => showHeaderMenu(e, 'grade', Number(el.dataset.grade))));
+    document.querySelectorAll('#boothTable .booth-colname').forEach(el => el.addEventListener('contextmenu', e => showHeaderMenu(e, 'col', Number(el.dataset.col))));
+    // 행(등급) 드롭 대상
+    document.querySelectorAll('#boothTable tbody tr').forEach(tr => {
+        const gi = Number(tr.dataset.gi);
+        tr.addEventListener('dragover', e => { if (dragSrc && dragSrc.type === 'grade') { e.preventDefault(); tr.classList.add('drag-over'); } });
+        tr.addEventListener('dragleave', () => tr.classList.remove('drag-over'));
+        tr.addEventListener('drop', e => { if (dragSrc && dragSrc.type === 'grade') { e.preventDefault(); reorder('grade', dragSrc.idx, gi); } tr.classList.remove('drag-over'); dragSrc = null; });
     });
+    // 열(혜택) 드롭 대상
+    document.querySelectorAll('#boothTable thead th.booth-th[data-ci]').forEach(th => {
+        const ci = Number(th.dataset.ci);
+        th.addEventListener('dragover', e => { if (dragSrc && dragSrc.type === 'col') { e.preventDefault(); th.classList.add('drag-over'); } });
+        th.addEventListener('dragleave', () => th.classList.remove('drag-over'));
+        th.addEventListener('drop', e => { if (dragSrc && dragSrc.type === 'col') { e.preventDefault(); reorder('col', dragSrc.idx, ci); } th.classList.remove('drag-over'); dragSrc = null; });
+    });
+}
+
+/* ---------- 머리글 메뉴(이름 수정·이동·삭제) ---------- */
+let ctxMenuEl = null, ctxDocHandler = null;
+function closeHeaderMenu() {
+    if (ctxMenuEl) { ctxMenuEl.remove(); ctxMenuEl = null; }
+    if (ctxDocHandler) { document.removeEventListener('mousedown', ctxDocHandler); ctxDocHandler = null; }
+}
+function showHeaderMenu(e, type, index) {
+    e.preventDefault();
+    closeHeaderMenu();
+    const isGrade = type === 'grade';
+    const m = document.createElement('div');
+    m.className = 'booth-ctxmenu';
+    m.innerHTML = `<button data-a="rename">✏️ 이름 수정</button>`
+        + (isGrade ? `<button data-a="up">⬆ 위로</button><button data-a="down">⬇ 아래로</button>`
+            : `<button data-a="left">⬅ 왼쪽으로</button><button data-a="right">➡ 오른쪽으로</button>`)
+        + `<div class="booth-ctx-sep"></div><button data-a="del" class="danger">🗑 삭제</button>`;
+    document.body.appendChild(m);
+    ctxMenuEl = m;
+    const x = Math.max(8, Math.min((e.clientX || 0), window.innerWidth - 168));
+    const y = Math.max(8, Math.min((e.clientY || 0), window.innerHeight - m.offsetHeight - 8));
+    m.style.left = x + 'px'; m.style.top = y + 'px';
+    m.addEventListener('click', ev => {
+        const a = ev.target.getAttribute && ev.target.getAttribute('data-a'); if (!a) return;
+        closeHeaderMenu();
+        if (a === 'rename') startRename(type, index);
+        else if (a === 'del') (isGrade ? delGrade : delColumn)(index);
+        else if (a === 'up') moveGrade(index, -1);
+        else if (a === 'down') moveGrade(index, 1);
+        else if (a === 'left') moveColumn(index, -1);
+        else if (a === 'right') moveColumn(index, 1);
+    });
+    ctxDocHandler = ev => { if (ctxMenuEl && ctxMenuEl.contains(ev.target)) return; closeHeaderMenu(); };
+    setTimeout(() => document.addEventListener('mousedown', ctxDocHandler), 0);
+}
+
+// 이름 수정 — 머리글을 임시로 편집 가능하게 하고 blur/Enter 시 저장
+function startRename(type, index) {
+    const sel = type === 'grade' ? `.booth-gradename[data-grade="${index}"]` : `.booth-colname[data-col="${index}"]`;
+    const el = document.querySelector('#boothTable ' + sel);
+    if (!el) return;
+    const orig = (type === 'grade' ? BOOTH.grades : BOOTH.columns)[index] || '';
+    el.setAttribute('contenteditable', 'true');
+    el.classList.add('renaming');
+    el.focus();
+    try { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch (_) { }
+    let done = false;
+    const finish = save => {
+        if (done) return; done = true;
+        el.removeEventListener('blur', onBlur); el.removeEventListener('keydown', onKey);
+        el.setAttribute('contenteditable', 'false'); el.classList.remove('renaming');
+        const name = el.textContent.trim();
+        if (save && name && name !== orig) (type === 'grade' ? renameGrade : renameColumn)(index, name);
+        else el.textContent = orig;
+    };
+    const onBlur = () => finish(true);
+    const onKey = ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } else if (ev.key === 'Escape') { el.textContent = orig; finish(false); el.blur(); } };
+    el.addEventListener('blur', onBlur); el.addEventListener('keydown', onKey);
 }
 
 function saveAll() { if (CONF_ID) boothRef().set(BOOTH).catch(e => Toast.error('저장 실패: ' + e.message)); }

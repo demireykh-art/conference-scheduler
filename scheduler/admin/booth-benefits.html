@@ -21,9 +21,10 @@
                     <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
                     <h1 class="main-title">부스 등급별 혜택</h1>
                 </div>
-                <div style="display:flex;gap:8px">
-                    <button class="btn btn-sm" onclick="addColumn()">+ 혜택 열</button>
-                    <button class="btn btn-sm" onclick="addGrade()">+ 등급 행</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn btn-sm btn-primary" id="boothEditBtn" onclick="toggleBoothEdit()">✏️ 표 편집</button>
+                    <button class="btn btn-sm booth-edit-only" onclick="addColumn()" style="display:none">+ 혜택 열</button>
+                    <button class="btn btn-sm booth-edit-only" onclick="addGrade()" style="display:none">+ 등급 행</button>
                     <button class="btn btn-sm" title="다른 행사의 등급 종류·혜택표만 이 행사로 불러옵니다(참여사는 그대로). 예: 해외 행사끼리 MEGA·GOLD·SILVER 재사용" onclick="copyBoothFrom()">📋 다른 행사 등급 불러오기</button>
                 </div>
             </div>
@@ -33,9 +34,19 @@
                     <div class="info-title">행사별 부스 등급 혜택 표입니다. 위에서 행사를 선택하고 셀을 클릭해 바로 수정하세요. (숫자는 해당 행사 파트너사 등급 혜택 태그로 연동됩니다)</div>
                 </div>
 
-                <div class="field" style="max-width:420px;margin-bottom:16px">
-                    <label>행사 선택</label>
-                    <select id="boothConfSelect" onchange="onBoothConfChange()" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem"></select>
+                <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:16px">
+                    <div class="field" style="max-width:360px;margin:0;flex:none">
+                        <label>행사 선택</label>
+                        <select id="boothConfSelect" onchange="onBoothConfChange()" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem"></select>
+                    </div>
+                    <div style="flex:1;min-width:260px;font-size:0.8rem;color:var(--text-dim);line-height:1.6;background:#f6f7f9;border:1px solid var(--border);border-radius:10px;padding:10px 13px">
+                        <b>표를 바꾸려면 우측 상단 ‘✏️ 표 편집’을 켜세요.</b> 평소엔 표가 잠겨 실수로 바뀌지 않습니다.
+                        <span id="boothEditHint" style="display:none">
+                            <br>• 왼쪽 <b>⠿ 손잡이</b>를 잡고 <b>끌어서</b> 등급(행)·혜택(열) 순서를 바꿉니다.
+                            <br>• 손잡이를 <b>클릭</b>하거나 머리글을 <b>우클릭</b>하면 <b>이름 수정 · 이동 · 삭제</b> 메뉴가 열립니다.
+                            <br>• 숫자 칸을 눌러 혜택 수를 입력합니다. (편집을 끄면 다시 잠깁니다)
+                        </span>
+                    </div>
                 </div>
 
                 <div id="boothArea" style="display:none">
