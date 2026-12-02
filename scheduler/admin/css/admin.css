@@ -459,29 +459,45 @@ button.side-group-label.side-toggle:hover { color: var(--side-text); }
 .booth-colname { font-weight: 600; }
 .booth-colname, .booth-gradename { outline: none; padding: 1px 4px; border-radius: 4px; }
 .booth-colname:focus, .booth-gradename:focus { background: #fff8e0; }
-.booth-grade-td { position: relative; min-width: 120px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.booth-grade-td { position: relative; min-width: 120px; display: flex; align-items: center; gap: 7px; }
 .booth-cell-td { padding: 6px 8px; }
+/* 보기 모드 셀(읽기 전용 텍스트) */
+.booth-cell-view { display: inline-block; font-size: 0.9rem; color: var(--text); }
+.booth-cell-view .dim { color: #c8ccd4; }
+/* 편집 모드 셀 입력 */
 .booth-table input.booth-cell {
     width: 100%; text-align: center;
-    border: 1px solid transparent; background: transparent;
+    border: 1px solid var(--border); background: #fff;
     padding: 7px 6px; border-radius: 6px; font-size: 0.88rem; color: var(--text);
 }
 .booth-table input.booth-cell::placeholder { color: #c8ccd4; }
-.booth-table input.booth-cell:hover { border-color: var(--border); }
 .booth-table input.booth-cell:focus { border-color: var(--primary); background: #fff; outline: none; box-shadow: 0 0 0 3px rgba(47,111,237,.1); }
-/* 행/열 이동·삭제 컨트롤 — 항상 보이게(마우스 없이 터치·모바일에서도) */
-.booth-th .booth-colname { display: block; }
-.booth-ctrls { display: inline-flex; gap: 1px; align-items: center; flex: none; }
-.booth-th .booth-ctrls { display: flex; justify-content: center; margin-top: 3px; }
-.booth-move, .booth-del {
-    background: none; border: 1px solid transparent; color: #9aa3b0; cursor: pointer;
-    font-size: 0.8rem; line-height: 1; padding: 3px 5px; border-radius: 5px;
-    transition: background .1s, color .1s, border-color .1s;
+.booth-th .booth-colname { display: inline-block; }
+/* ⠿ 드래그 손잡이 — 편집 모드에서만 표시 */
+.drag-handle {
+    cursor: grab; color: #aab0bb; font-size: 1rem; line-height: 1;
+    user-select: none; padding: 2px 3px; border-radius: 5px; flex: none;
+    letter-spacing: -1px;
 }
-.booth-move:hover { color: var(--primary); background: #eef3ff; border-color: #d4e0fb; }
-.booth-del { font-size: 0.95rem; }
-.booth-del:hover { color: var(--danger); background: #fdecec; border-color: #f3c2c2; }
-.booth-move:disabled { opacity: .3; cursor: default; background: none; border-color: transparent; }
+.drag-handle:hover { color: var(--primary); background: #eef3ff; }
+.drag-handle:active { cursor: grabbing; }
+.booth-th .drag-handle { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.booth-table.booth-editing th.booth-th, .booth-table.booth-editing .booth-grade-td { background: #fbfcfe; }
+.booth-table tr.drag-over td, .booth-table tr.drag-over .booth-grade-td { box-shadow: inset 0 2px 0 var(--primary); }
+.booth-table th.booth-th.drag-over { box-shadow: inset 2px 0 0 var(--primary); }
+/* 우클릭/손잡이 메뉴 */
+.booth-ctxmenu {
+    position: fixed; z-index: 2000; background: #fff; border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.16); padding: 5px; min-width: 150px;
+}
+.booth-ctxmenu button {
+    display: block; width: 100%; text-align: left; border: none; background: none;
+    padding: 9px 12px; border-radius: 7px; cursor: pointer; font-size: 0.86rem; color: var(--text);
+}
+.booth-ctxmenu button:hover { background: #f1f3f7; }
+.booth-ctxmenu button.danger { color: var(--danger); }
+.booth-ctxmenu button.danger:hover { background: #fdecec; }
+.booth-ctx-sep { height: 1px; background: var(--border); margin: 4px 6px; }
 
 /* 파트너 등급 혜택 태그 */
 .grade-badge { display:inline-block; background:#efe9ff; color:#6b46c1; font-size:0.72rem; font-weight:600; padding:1px 8px; border-radius:999px; }
