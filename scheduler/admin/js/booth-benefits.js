@@ -8,6 +8,8 @@ let CONFS = [];
 let CONF_ID = new URLSearchParams(location.search).get('id') || '';
 let GLOBAL_TEMPLATE = null;   // 신규 행사 시드용 템플릿(/adminBoothBenefits)
 let boothSub = null;
+let EDIT_MODE = false;        // 표 편집 모드 (renderTable이 상단에서 먼저 호출되므로 여기서 선언)
+let dragSrc = null;           // 드래그 중인 { type:'grade'|'col', idx }
 // 기본값으로 시작 → 권한/데이터가 없어도 표가 비지 않음
 let BOOTH = {
     columns: DEFAULT_BOOTH_COLUMNS.slice(),
@@ -162,9 +164,6 @@ function migrateColumns() {
     });
     return true;
 }
-
-let EDIT_MODE = false;
-let dragSrc = null;   // { type:'grade'|'col', idx }
 
 window.toggleBoothEdit = function () {
     if (!EDIT_MODE && !AdminAuth.requireEdit()) return;   // 보기 → 편집 전환 시 권한 확인
