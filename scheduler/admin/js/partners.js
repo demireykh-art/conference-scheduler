@@ -254,6 +254,16 @@ window.setPartnerGrade = function (id, grade) {
         .catch(e => Toast.error('등급 저장 실패: ' + e.message));
 };
 
+// 이 행사 부스 수 저장 (confPartners/<id>/booth)
+window.setPartnerBooth = function (id, val) {
+    if (!AdminAuth.requireEdit()) { renderPartners(); return; }
+    if (!PLACED_CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); renderPartners(); return; }
+    const booth = String(val == null ? '' : val).trim();
+    database.ref('/adminConferences/' + PLACED_CONF_ID + '/confPartners/' + id + '/booth').set(booth || null)
+        .then(() => { const p = PARTNERS.find(x => x.id === id); logActivity('update', 'partner', `참여사 "${p ? p.nameKo : ''}" 부스수 → ${booth || '(없음)'}`, { confId: PLACED_CONF_ID, confTitle: PLACED_CONF_NAME, entityId: id }); })
+        .catch(e => Toast.error('부스수 저장 실패: ' + e.message));
+};
+
 function partnerProducts(p) { return Array.isArray(p.products) ? p.products : []; }
 
 /* ---------- 행사별 담당자 연락처 ---------- */
@@ -366,6 +376,7 @@ function renderPartners() {
                         title="참가를 망설이는 회사 — 신청전으로 표시(참가 자동 해제)"
                         onclick="togglePreApply('${p.id}')">신청전</button>
                 </div>
+                ${joined ? `<input class="row-booth" type="number" min="0" value="${escapeHtml(String((CONF_PARTNER_MAP[p.id] && CONF_PARTNER_MAP[p.id].booth) || ''))}" placeholder="부스" title="이 행사 부스 수" onchange="setPartnerBooth('${p.id}', this.value)" style="width:60px;margin-top:5px;padding:3px 5px;border:1px solid var(--border);border-radius:6px;font-size:0.78rem;text-align:center">` : ''}
             </td>
             <td><b>${escapeHtml(p.nameKo || '')}</b></td>
             <td class="en">${escapeHtml(p.nameEn || '-')}</td>

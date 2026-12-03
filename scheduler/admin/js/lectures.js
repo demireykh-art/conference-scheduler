@@ -858,13 +858,16 @@ function parsePasted(text) {
         while (i >= regionStart && lines[i].trim() === '') i--;
         let top = koI; const block = [];
         while (i >= regionStart && lines[i].trim() !== '') { block.unshift(lines[i]); top = i; i--; }
-        let company = '', speaker = '';
+        let company = '', speaker = '', booth = 0;
         block.forEach(l => {
             const sm = l.match(PASTE_SPK_MARK);
             if (sm) { if (!speaker) speaker = sm[1].trim(); }
-            else if (!pasteMarkType(l) && !company) company = pasteStripCompany(l);
+            else if (!pasteMarkType(l) && !company) {
+                const bm = l.match(/(\d+)\s*부스/); if (bm) booth = Number(bm[1]);
+                company = pasteStripCompany(l);
+            }
         });
-        return { top, company, speaker };
+        return { top, company, speaker, booth };
     };
     const result = [];
     koMarks.forEach((ko, idx) => {
@@ -878,9 +881,17 @@ function parsePasted(text) {
         const enLines = [];
         if (enMark) { if (enMark.inline) enLines.push(enMark.inline); for (let i = enMark.i + 1; i < nextTop; i++) enLines.push(lines[i]); }
         const titleKo = pasteClean(koLines), titleEn = pasteClean(enLines);
-        if (h.company || h.speaker || titleKo || titleEn) result.push({ company: h.company, speaker: h.speaker, titleKo, titleEn, duration: 0 });
+        if (h.company || h.speaker || titleKo || titleEn) result.push({ company: h.company, speaker: h.speaker, titleKo, titleEn, duration: 0, booth: h.booth || 0 });
     });
     return result;
+}
+// 원문에서 회사 근처의 'N부스' 숫자 찾기 (AI가 부스수를 안 줄 때 폴백)
+function boothFromText(text, company) {
+    if (!text) return 0;
+    const norm = s => String(s || '').replace(/\s/g, '');
+    const cn = norm(company);
+    if (cn) { for (const l of text.split('\n')) { if (norm(l).includes(cn)) { const m = l.match(/(\d+)\s*부스/); if (m) return Number(m[1]); } } }
+    const m = text.match(/(\d+)\s*부스/); return m ? Number(m[1]) : 0;
 }
 function pasteMatchPartner(company) {
     const norm = s => String(s || '').replace(/[\s()㈜]|주식회사|\(주\)/g, '').toLowerCase();
@@ -904,7 +915,10 @@ window.parsePasteBox = async function () {
             };
             const res = await call({ text, files: PASTE_FILES.map(f => ({ mediaType: f.mediaType, data: f.data })), context: ctx });
             const lecs = (res.data && res.data.lectures) || [];
-            items = lecs.map(l => ({ company: (l.companyName || '').trim(), speaker: (l.speakerKo || '').trim(), titleKo: (l.titleKo || '').trim(), titleEn: (l.titleEn || '').trim(), duration: Number(l.duration) || 0, note: (l.note || '').trim() }));
+            items = lecs.map(l => {
+                const company = (l.companyName || '').trim();
+                return { company, speaker: (l.speakerKo || '').trim(), titleKo: (l.titleKo || '').trim(), titleEn: (l.titleEn || '').trim(), duration: Number(l.duration) || 0, booth: Number(l.boothCount) || boothFromText(text, company), note: (l.note || '').trim() };
+            });
             usedAi = true;
         }
     } catch (e) {
@@ -938,7 +952,15 @@ function renderPastePreview(items, usedAi) {
                 </div>
                 <div class="modal-field" style="margin-bottom:6px"><label>제목(국문) *</label><textarea class="paste-ko" rows="2">${escapeHtml(it.titleKo || '')}</textarea></div>
                 <div class="modal-field" style="margin:0 0 6px"><label>제목(영문)</label><textarea class="paste-en" rows="2">${escapeHtml(it.titleEn || '')}</textarea></div>
-                <div class="modal-field" style="margin:0"><label>시간(분)</label><input class="paste-dur" type="number" min="0" value="${Number(it.duration) || 0}" style="max-width:120px"></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end">
+                    <div class="modal-field" style="margin:0"><label>시간(분)</label><input class="paste-dur" type="number" min="0" value="${Number(it.duration) || 0}" style="max-width:120px"></div>
+                    <div class="modal-field" style="margin:0"><label>부스수 (이 행사 참가)</label>
+                        <div style="display:flex;align-items:center;gap:8px">
+                            <input class="paste-booth" type="number" min="0" value="${Number(it.booth) || 0}" style="max-width:90px">
+                            <label class="check-inline" style="font-size:0.82rem;white-space:nowrap"><input type="checkbox" class="paste-join" ${it.company ? 'checked' : ''}> 참가로 등록</label>
+                        </div>
+                    </div>
+                </div>
             </div>`;
         }).join('');
     document.getElementById('pasteCommitBtn').style.display = '';
@@ -952,7 +974,9 @@ window.commitPaste = async function () {
             speaker: c.querySelector('.paste-speaker').value.trim(),
             titleKo: c.querySelector('.paste-ko').value.trim(),
             titleEn: c.querySelector('.paste-en').value.trim(),
-            duration: Number(c.querySelector('.paste-dur').value) || 0
+            duration: Number(c.querySelector('.paste-dur').value) || 0,
+            booth: Number(c.querySelector('.paste-booth').value) || 0,
+            join: !!c.querySelector('.paste-join').checked
         }))
         .filter(x => x.titleKo || x.titleEn);
     if (!chosen.length) { Toast.warning('등록할 강의를 선택하세요.'); return; }
@@ -992,9 +1016,27 @@ window.commitPaste = async function () {
                 order: order++, createdAt: firebase.database.ServerValue.TIMESTAMP, updatedAt: firebase.database.ServerValue.TIMESTAMP
             };
         });
+        // 이 행사 '참가' 등록 + 부스수 저장 (참가로 등록 체크된 회사). 기존 등급/순서는 유지, 신청전이면 참가로 전환.
+        const curCP = (await adminConfRef().child('confPartners').once('value')).val() || {};
+        let cpOrder = Object.keys(curCP).length;
+        const seenJoin = new Set();
+        let joinCount = 0;
+        chosen.forEach(it => {
+            const r = it.company ? resolve[it.company] : null;
+            if (!it.join || !r || seenJoin.has(r.id)) return;
+            seenJoin.add(r.id);
+            const ex = curCP[r.id] || null;
+            lecUpdates['confPartners/' + r.id] = {
+                order: ex && ex.order != null ? ex.order : cpOrder++,
+                grade: (ex && ex.grade) || '',
+                booth: it.booth ? String(it.booth) : (ex && ex.booth) || ''
+            };
+            lecUpdates['prePartners/' + r.id] = null;   // 신청전 → 참가 전환
+            joinCount++;
+        });
         await adminConfRef().update(lecUpdates);
-        logActivity('create', 'lecture', `붙여넣기로 강의 ${chosen.length}건 등록${newCos.length ? ` (신규 참여사 ${newCos.length})` : ''}`, { confId: CONF_ID, confTitle });
-        Toast.success(`${chosen.length}건을 등록했습니다.${newCos.length ? ` (신규 참여사 ${newCos.length}곳 포함)` : ''}`);
+        logActivity('create', 'lecture', `붙여넣기로 강의 ${chosen.length}건 등록${newCos.length ? ` (신규 참여사 ${newCos.length})` : ''}${joinCount ? ` · 참가 ${joinCount}곳` : ''}`, { confId: CONF_ID, confTitle });
+        Toast.success(`강의 ${chosen.length}건 등록 완료.${joinCount ? ` 참가 ${joinCount}곳(부스 포함) 반영.` : ''}${newCos.length ? ` 신규 참여사 ${newCos.length}곳.` : ''}`);
         closePasteModal();
     } catch (e) { Toast.error('등록 실패: ' + (e.message || e)); }
     finally { btn.disabled = false; }

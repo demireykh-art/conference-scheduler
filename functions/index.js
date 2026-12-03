@@ -38,6 +38,7 @@ const LECTURE_TOOL = {
             affiliationEn: { type: 'string' },
             duration: { type: 'integer', description: '분 단위. 원문에 없으면 0' },
             companyName: { type: 'string', description: '후원/파트너 업체. 기존 업체 목록 표기 우선' },
+            boothCount: { type: 'integer', description: '이 업체의 부스 수. "2부스 참여"처럼 적혀 있으면 그 숫자. 없으면 0' },
             productName: { type: 'string' },
             isLuncheon: { type: 'boolean' },
             speakerMatched: { type: 'boolean', description: '기존 연자 목록과 매칭되면 true' },
