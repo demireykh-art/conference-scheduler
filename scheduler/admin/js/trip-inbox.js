@@ -122,11 +122,18 @@ window.deleteTripSub = async function (id) {
     try {
         await TI_REF.child(id).remove();
         const still = (await TI_REF.child(id).once('value')).exists();   // 실제로 지워졌는지 서버에서 다시 확인
-        if (still) { Toast.error('삭제가 반영되지 않았습니다. 새로고침 후 다시 시도해 주세요.'); return; }
+        if (still) { Toast.error('삭제가 서버에 반영되지 않았습니다. 잠시 후 다시 시도하거나 새로고침해 주세요.'); return; }
         SUBS = SUBS.filter(x => x.id !== id); render();
         logActivity('delete', 'lecture', `제출 기록 삭제 "${s.nameKo || s.nameEn || ''}"`, { confId: s.confId || '' });
         Toast.success('제출 기록을 삭제했습니다.');
-    } catch (e) { Toast.error('삭제 실패: ' + e.message); }
+    } catch (e) {
+        const msg = (e && (e.code || e.message)) || '';
+        if (/permission|denied/i.test(msg)) {
+            Toast.error('삭제 권한이 거부되었습니다(PERMISSION_DENIED). 관리자/편집자 계정으로 로그인했는지 확인해 주세요. 계속되면 DB 보안규칙 점검이 필요합니다.');
+        } else {
+            Toast.error('삭제 실패: ' + msg);
+        }
+    }
 };
 
 window.rejectTrip = function (id) {
