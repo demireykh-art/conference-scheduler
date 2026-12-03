@@ -99,7 +99,8 @@ function card(s) {
     const actions = (s.status === 'approved' || s.status === 'rejected')
         ? `<div class="ti-actions"><button class="btn btn-sm btn-danger-ghost" title="제출 기록만 지웁니다 (강의 관리에 들어간 강의는 그대로 — 강의는 강의 관리에서 삭제)" onclick="deleteTripSub('${s.id}')">🗑 기록 삭제</button></div>`
         : `<div class="ti-actions"><button class="btn btn-sm btn-success" onclick="approveTrip('${s.id}')">✔ 승인·반영</button>
-           <button class="btn btn-sm btn-danger-ghost" onclick="rejectTrip('${s.id}')">반려</button></div>`;
+           <button class="btn btn-sm btn-danger-ghost" onclick="rejectTrip('${s.id}')">반려</button>
+           <button class="btn btn-sm btn-danger-ghost" title="이 제출 기록을 바로 삭제 (오래된·중복 제출 정리용)" onclick="deleteTripSub('${s.id}')">🗑 삭제</button></div>`;
     return `<div class="card ti-card">
         <div class="ti-head"><div><b style="font-size:1rem">${name}</b> ${badge}<div class="dim" style="font-size:0.82rem">${aff}${contact ? ' · ' + contact : ''}</div></div>
             <div class="dim" style="font-size:0.78rem;text-align:right">${escapeHtml(CONF_TITLES[s.confId] || s.confId || '')}<br>${fmtTs(s.submittedAt)} · ${s.lang === 'ko' ? '국문' : 'EN'}</div></div>
