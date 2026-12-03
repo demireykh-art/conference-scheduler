@@ -10,6 +10,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-functions-compat.js"></script>
     <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
@@ -77,8 +78,8 @@
         <div class="modal wide">
             <h3>📋 붙여넣기로 강의 등록</h3>
             <div style="font-size:0.84rem;color:var(--text-dim);line-height:1.6;margin-bottom:10px">
-                회사명과 강의 제목(국문·영문)을 <b>그대로 복사해 붙여넣고</b> ‘분석’을 누르세요.
-                여러 강의를 한 번에 등록할 수 있습니다. 등록 전 미리보기에서 확인·수정할 수 있어요.
+                강의 정보를 <b>형식에 상관없이 그대로 붙여넣거나 캡처(스크린샷)를 첨부</b>하고 ‘분석’을 누르세요.
+                AI가 회사·연자·제목(국문/영문)을 알아서 인식합니다. 여러 강의도 한 번에. 등록 전 미리보기에서 확인·수정할 수 있어요.
                 <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--primary)">입력 예시 보기</summary>
                 <pre style="white-space:pre-wrap;background:#f6f7f9;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:6px;font-size:0.8rem">녹십자웰빙
 
@@ -99,12 +100,17 @@ Why Do hADM Outcomes Vary Between Patients?
 ...</pre></details>
             </div>
             <div class="modal-field">
-                <label>붙여넣기</label>
-                <textarea id="pasteBox" rows="8" placeholder="여기에 붙여넣으세요…" style="font-size:0.9rem"></textarea>
+                <label>붙여넣기 (텍스트 또는 캡처 Ctrl/⌘+V)</label>
+                <textarea id="pasteBox" rows="7" placeholder="여기에 붙여넣으세요… (캡처 이미지는 바로 붙여넣기 가능)" style="font-size:0.9rem"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+                <input type="file" id="pasteFileInput" accept="image/*,application/pdf" multiple style="display:none" onchange="handlePasteFiles(this.files);this.value=''">
+                <button class="btn btn-sm" onclick="document.getElementById('pasteFileInput').click()" title="캡처(스크린샷)·PDF 첨부">🖼️ 캡처/PDF 첨부</button>
+                <span id="pasteFiles" style="display:inline-flex;gap:5px;flex-wrap:wrap"></span>
             </div>
             <div style="display:flex;gap:8px;margin-bottom:8px">
-                <button class="btn btn-primary btn-sm" onclick="parsePasteBox()">🔎 분석(미리보기)</button>
-                <button class="btn btn-sm" onclick="document.getElementById('pasteBox').value='';document.getElementById('pastePreview').innerHTML='';">지우기</button>
+                <button class="btn btn-primary btn-sm" id="pasteAnalyzeBtn" onclick="parsePasteBox()">🔎 분석(미리보기)</button>
+                <button class="btn btn-sm" onclick="document.getElementById('pasteBox').value='';document.getElementById('pastePreview').innerHTML='';PASTE_FILES=[];renderPasteFiles();document.getElementById('pasteCommitBtn').style.display='none';">지우기</button>
             </div>
             <div id="pastePreview"></div>
             <div class="modal-actions">
