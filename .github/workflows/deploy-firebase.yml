@@ -6,6 +6,7 @@ name: Deploy Firebase (DB rules + functions)
 #    (functions/ 의 aiExtractLectures 는 Claude API 키 Secret 이 필요해서 여기서 배포하지 않음)
 # 필요: 저장소 Settings → Secrets → FIREBASE_TOKEN (firebase login:ci 로 발급, 스케줄러 프로젝트 권한 계정)
 # 함수 배포에는 Firebase 요금제 Blaze 필요. 수동 재실행: Actions 탭 → 이 워크플로 → Run workflow
+# 2026-12-03: 규칙 재배포 트리거 (제출 기록 삭제 권한 점검 — 저장소 규칙을 라이브에 재적용)
 
 on:
   push:
