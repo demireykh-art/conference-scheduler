@@ -777,6 +777,7 @@ window.openPasteModal = function () {
     document.getElementById('pastePreview').innerHTML = '';
     document.getElementById('pasteCommitBtn').style.display = 'none';
     PASTE_FILES = []; renderPasteFiles();
+    buildPastePartnerDatalist();   // 기존 참여사 자동완성 목록
     document.getElementById('pasteModal').classList.add('open');
     setupPastePaste();
     setTimeout(() => document.getElementById('pasteBox').focus(), 50);
@@ -893,11 +894,70 @@ function boothFromText(text, company) {
     if (cn) { for (const l of text.split('\n')) { if (norm(l).includes(cn)) { const m = l.match(/(\d+)\s*부스/); if (m) return Number(m[1]); } } }
     const m = text.match(/(\d+)\s*부스/); return m ? Number(m[1]) : 0;
 }
-function pasteMatchPartner(company) {
-    const norm = s => String(s || '').replace(/[\s()㈜]|주식회사|\(주\)/g, '').toLowerCase();
-    const n = norm(company); if (!n) return null;
-    return (Masters.partners || []).find(p => norm(p.nameKo) === n || norm(p.nameEn) === n) || null;
+// 회사명 정규화 — 띄어쓰기·법인표기 제거 + 흔한 한글 표기 변이 통일(메디컬=메디칼 등)
+function pasteNorm(s) {
+    let t = String(s || '').toLowerCase();
+    t = t.replace(/㈜|주식회사|\(주\)/g, '');
+    t = t.replace(/[\s()\[\]{}.,·\-–—/]|co\.?|ltd\.?|inc\.?|corp\.?|company/g, '');
+    t = t.replace(/메디컬/g, '메디칼').replace(/센타/g, '센터').replace(/파머/g, '파마')
+        .replace(/테크놀로지|테크놀러지/g, '테크').replace(/글로발/g, '글로벌').replace(/코리아/g, 'korea');
+    return t;
 }
+function pasteLev(a, b) {
+    a = a || ''; b = b || ''; const m = a.length, n = b.length;
+    if (!m) return n; if (!n) return m;
+    const d = Array.from({ length: m + 1 }, (_, i) => { const row = new Array(n + 1).fill(0); row[0] = i; return row; });
+    for (let j = 1; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[m][n];
+}
+// 정규화 후 완전일치하는 기존 참여사(띄어쓰기·메디컬/메디칼 무관)
+function pasteMatchPartner(company) {
+    const n = pasteNorm(company); if (!n) return null;
+    return (Masters.partners || []).find(p => pasteNorm(p.nameKo) === n || (p.nameEn && pasteNorm(p.nameEn) === n)) || null;
+}
+// 완전일치는 아니지만 오타 수준으로 비슷한 기존 참여사 후보(최대 3개)
+function pasteSuggest(company) {
+    const n = pasteNorm(company); if (!n || n.length < 2) return [];
+    const tol = Math.max(1, Math.floor(n.length * 0.25));   // 길이의 25% 이내 편집거리
+    const scored = [];
+    (Masters.partners || []).forEach(p => {
+        const dk = pasteLev(n, pasteNorm(p.nameKo));
+        const de = p.nameEn ? pasteLev(n, pasteNorm(p.nameEn)) : 99;
+        const d = Math.min(dk, de);
+        if (d > 0 && d <= tol) scored.push({ p, d });
+    });
+    return scored.sort((a, b) => a.d - b.d).slice(0, 3).map(x => x.p);
+}
+function buildPastePartnerDatalist() {
+    let dl = document.getElementById('pastePartnerList');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'pastePartnerList'; document.body.appendChild(dl); }
+    const names = []; const seen = new Set();
+    (Masters.partners || []).forEach(p => { const n = (p.nameKo || '').trim(); if (n && !seen.has(n)) { seen.add(n); names.push(n); } });
+    dl.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">`).join('');
+}
+// 미리보기 각 행의 '참여사' 상태(기존/신규/비슷한 후보) 갱신
+window.updatePasteRowStatus = function (card) {
+    if (!card) return;
+    const i = card.getAttribute('data-pi');
+    const name = (card.querySelector('.paste-company').value || '').trim();
+    const el = card.querySelector('.paste-status'); if (!el) return;
+    if (!name) { el.innerHTML = '<span class="dim">참여사 없음</span>'; return; }
+    const p = pasteMatchPartner(name);
+    if (p) { el.innerHTML = `<span style="color:var(--primary)">✓ 기존 참여사로 연결: <b>${escapeHtml(p.nameKo || p.nameEn)}</b></span>`; return; }
+    const sugg = pasteSuggest(name);
+    if (sugg.length) {
+        el.innerHTML = `<span style="color:#c2630a">＋ 신규</span> <span class="dim">· 혹시 기존 회사인가요?</span> `
+            + sugg.map(s => `<button type="button" class="btn btn-sm" style="padding:2px 9px;font-size:0.78rem;margin:2px 2px 0 0" onclick="pastePickPartner('${i}','${s.id}')">${escapeHtml(s.nameKo || s.nameEn)} 로 연결</button>`).join('');
+    } else { el.innerHTML = '<span style="color:#c2630a">＋ 신규 참여사로 등록</span>'; }
+};
+window.pastePickPartner = function (i, pid) {
+    const p = (Masters.partners || []).find(x => x.id === pid); if (!p) return;
+    const card = document.querySelector(`#pastePreview [data-pi="${i}"]`); if (!card) return;
+    card.querySelector('.paste-company').value = p.nameKo || p.nameEn || '';
+    updatePasteRowStatus(card);
+};
 window.parsePasteBox = async function () {
     const text = (document.getElementById('pasteBox').value || '').trim();
     if (!text && !PASTE_FILES.length) { Toast.warning('텍스트를 붙여넣거나 캡처를 첨부하세요.'); return; }
@@ -941,15 +1001,14 @@ function renderPastePreview(items, usedAi) {
     const host = document.getElementById('pastePreview');
     host.innerHTML = `<div style="font-size:0.84rem;margin:4px 0 8px;color:var(--text-dim)"><b>${items.length}건</b> 인식됨${usedAi ? ' · 🤖 AI' : ''} — 확인·수정 후 ‘선택한 강의 등록’.</div>`
         + items.map((it, i) => {
-            const p = pasteMatchPartner(it.company);
-            const pTag = it.company ? (p ? `<span style="color:var(--primary)">✓ 기존 참여사</span>` : `<span style="color:#c2630a">＋ 신규 참여사</span>`) : '<span class="dim">참여사 없음</span>';
             return `<div class="card" data-pi="${i}" style="padding:12px;margin-bottom:10px">
-                <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px"><input type="checkbox" class="paste-inc" checked> 강의 ${i + 1} · ${pTag}</label>
+                <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px"><input type="checkbox" class="paste-inc" checked> 강의 ${i + 1}</label>
                 ${it.note ? `<div class="dim" style="font-size:0.78rem;margin-bottom:6px">⚠ ${escapeHtml(it.note)}</div>` : ''}
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-                    <div class="modal-field" style="margin-bottom:6px"><label>참여사(회사)</label><input class="paste-company" value="${escapeHtml(it.company || '')}"></div>
+                    <div class="modal-field" style="margin-bottom:2px"><label>참여사(회사)</label><input class="paste-company" list="pastePartnerList" value="${escapeHtml(it.company || '')}" oninput="updatePasteRowStatus(this.closest('[data-pi]'))" placeholder="기존 회사명 입력 시 자동완성"></div>
                     <div class="modal-field" style="margin-bottom:6px"><label>연자</label><input class="paste-speaker" value="${escapeHtml(it.speaker || '')}"></div>
                 </div>
+                <div class="paste-status" style="font-size:0.78rem;margin:0 0 8px"></div>
                 <div class="modal-field" style="margin-bottom:6px"><label>제목(국문) *</label><textarea class="paste-ko" rows="2">${escapeHtml(it.titleKo || '')}</textarea></div>
                 <div class="modal-field" style="margin:0 0 6px"><label>제목(영문)</label><textarea class="paste-en" rows="2">${escapeHtml(it.titleEn || '')}</textarea></div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end">
@@ -963,6 +1022,7 @@ function renderPastePreview(items, usedAi) {
                 </div>
             </div>`;
         }).join('');
+    document.querySelectorAll('#pastePreview [data-pi]').forEach(c => updatePasteRowStatus(c));   // 기존/신규/유사 후보 표시
     document.getElementById('pasteCommitBtn').style.display = '';
 }
 window.commitPaste = async function () {
