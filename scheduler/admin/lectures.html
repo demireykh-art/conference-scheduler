@@ -47,6 +47,7 @@
                         <button id="unplacedFilterBtn" class="btn btn-sm unplaced-filter-btn" onclick="toggleUnplacedFilter()" title="아직 시간표에 배치되지 않은 강의만 보기" style="display:none">⬜ 미배치 0</button>
                         <button id="dupFilterBtn" class="btn btn-sm dup-filter-btn" onclick="toggleDupFilter()" title="같은 강의가 시간표 여러 곳에 배치된 강의만 보기" style="display:none">🔴 중복배치 0</button>
                         <span style="flex:1"></span>
+                        <button class="btn" onclick="openPasteModal()" title="회사명·강의 제목을 복사해 붙여넣으면 한 번에 여러 강의를 등록합니다">📋 붙여넣기로 등록</button>
                         <button class="btn btn-primary" onclick="openLectureModal()">+ 강의 등록</button>
                     </div>
                     <div id="orphanBanner" class="orphan-banner" style="display:none"></div>
@@ -69,6 +70,48 @@
                 </div>
             </div>
         </main>
+    </div>
+
+    <!-- 붙여넣기로 강의 등록 모달 -->
+    <div class="modal-overlay" id="pasteModal">
+        <div class="modal wide">
+            <h3>📋 붙여넣기로 강의 등록</h3>
+            <div style="font-size:0.84rem;color:var(--text-dim);line-height:1.6;margin-bottom:10px">
+                회사명과 강의 제목(국문·영문)을 <b>그대로 복사해 붙여넣고</b> ‘분석’을 누르세요.
+                여러 강의를 한 번에 등록할 수 있습니다. 등록 전 미리보기에서 확인·수정할 수 있어요.
+                <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--primary)">입력 예시 보기</summary>
+                <pre style="white-space:pre-wrap;background:#f6f7f9;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:6px;font-size:0.8rem">녹십자웰빙
+
+국문 :
+hADM 시술 결과는 왜 사람마다 다른가
+- 생착을 결정하는 조건에 대한 고찰
+- 눈밑, 목주름, 흉터치료 사용법
+
+영문 :
+Why Do hADM Outcomes Vary Between Patients?
+- A Review of the Conditions That Determine Engraftment
+- Practical Applications for Tear Troughs, Neck Wrinkles, and Scars
+
+쉬엔비
+
+국문 :
+전기자극과 다중주파수 고주파를 병용한 층별 안면 리프팅
+...</pre></details>
+            </div>
+            <div class="modal-field">
+                <label>붙여넣기</label>
+                <textarea id="pasteBox" rows="8" placeholder="여기에 붙여넣으세요…" style="font-size:0.9rem"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+                <button class="btn btn-primary btn-sm" onclick="parsePasteBox()">🔎 분석(미리보기)</button>
+                <button class="btn btn-sm" onclick="document.getElementById('pasteBox').value='';document.getElementById('pastePreview').innerHTML='';">지우기</button>
+            </div>
+            <div id="pastePreview"></div>
+            <div class="modal-actions">
+                <button class="btn" onclick="closePasteModal()">닫기</button>
+                <button class="btn btn-primary" id="pasteCommitBtn" onclick="commitPaste()" style="display:none">선택한 강의 등록</button>
+            </div>
+        </div>
     </div>
 
     <!-- 강의 등록/수정 모달 -->

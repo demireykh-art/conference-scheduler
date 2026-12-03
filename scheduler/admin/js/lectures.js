@@ -764,6 +764,138 @@ window.saveLecture = function () {
     }
 };
 
+/* ============================================================
+   📋 붙여넣기로 강의 일괄 등록 — 회사명/국문/영문을 붙여넣으면 자동 인식·등록
+   (이사 등 비전문 사용자용: 복사 → 붙여넣기 → 미리보기 확인 → 등록)
+   ============================================================ */
+window.openPasteModal = function () {
+    if (!AdminAuth.requireEdit()) return;
+    if (!CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); return; }
+    document.getElementById('pasteBox').value = '';
+    document.getElementById('pastePreview').innerHTML = '';
+    document.getElementById('pasteCommitBtn').style.display = 'none';
+    document.getElementById('pasteModal').classList.add('open');
+    setTimeout(() => document.getElementById('pasteBox').focus(), 50);
+};
+window.closePasteModal = function () { document.getElementById('pasteModal').classList.remove('open'); };
+
+// 줄이 '국문/영문' 구분 표시인지 판별 (+ 같은 줄 뒤에 붙은 내용 반환)
+function pasteMarkType(line) {
+    const t = (line || '').trim();
+    let m;
+    if ((m = t.match(/^(?:국문|한글)\s*[:：]?\s*(.*)$/))) return { type: 'ko', inline: (m[1] || '').trim() };
+    if ((m = t.match(/^(?:영문|영어)\s*[:：]?\s*(.*)$/))) return { type: 'en', inline: (m[1] || '').trim() };
+    if ((m = t.match(/^(?:ko|korean)\s*[:：]\s*(.*)$/i))) return { type: 'ko', inline: (m[1] || '').trim() };
+    if ((m = t.match(/^(?:en|eng|english)\s*[:：]\s*(.*)$/i))) return { type: 'en', inline: (m[1] || '').trim() };
+    return null;
+}
+function pasteClean(arr) {
+    let a = (arr || []).map(x => (x || '').replace(/\s+$/, ''));
+    while (a.length && a[0].trim() === '') a.shift();
+    while (a.length && a[a.length - 1].trim() === '') a.pop();
+    a = a.map(x => { const t = x.replace(/^\s+/, ''); return t.replace(/^[\-•·▪●*]\s*/, '- '); });   // 글머리 기호 정규화
+    const out = []; let prevBlank = false;
+    a.forEach(x => { const b = x.trim() === ''; if (b && prevBlank) return; out.push(b ? '' : x); prevBlank = b; });
+    return out.join('\n').trim();
+}
+function parsePasted(text) {
+    const lines = (text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''));
+    const marks = [];
+    lines.forEach((l, i) => { const mk = pasteMarkType(l); if (mk) marks.push({ i, ...mk }); });
+    const koMarks = marks.filter(m => m.type === 'ko');
+    if (!koMarks.length) return [];
+    const nonEmptyUp = from => { for (let i = from; i >= 0; i--) { if (lines[i].trim() !== '' && !pasteMarkType(lines[i])) return i; } return -1; };
+    const result = [];
+    koMarks.forEach((ko, idx) => {
+        const nextKo = koMarks[idx + 1];
+        const compIdx = nonEmptyUp(ko.i - 1);
+        const company = compIdx >= 0 ? lines[compIdx].trim() : '';
+        const enMark = marks.find(m => m.type === 'en' && m.i > ko.i && (!nextKo || m.i < nextKo.i));
+        const nextCompIdx = nextKo ? nonEmptyUp(nextKo.i - 1) : lines.length;
+        const koEnd = enMark ? enMark.i : nextCompIdx;
+        const koLines = []; if (ko.inline) koLines.push(ko.inline);
+        for (let i = ko.i + 1; i < koEnd; i++) koLines.push(lines[i]);
+        const enLines = [];
+        if (enMark) { if (enMark.inline) enLines.push(enMark.inline); for (let i = enMark.i + 1; i < nextCompIdx; i++) enLines.push(lines[i]); }
+        const titleKo = pasteClean(koLines), titleEn = pasteClean(enLines);
+        if (company || titleKo || titleEn) result.push({ company, titleKo, titleEn });
+    });
+    return result;
+}
+function pasteMatchPartner(company) {
+    const norm = s => String(s || '').replace(/[\s()㈜]|주식회사|\(주\)/g, '').toLowerCase();
+    const n = norm(company); if (!n) return null;
+    return (Masters.partners || []).find(p => norm(p.nameKo) === n || norm(p.nameEn) === n) || null;
+}
+window.parsePasteBox = function () {
+    const items = parsePasted(document.getElementById('pasteBox').value);
+    const host = document.getElementById('pastePreview');
+    const commit = document.getElementById('pasteCommitBtn');
+    if (!items.length) {
+        host.innerHTML = '<div class="dim" style="padding:12px;background:#fff6f6;border:1px solid #f3c2c2;border-radius:8px;color:#b42318">인식된 강의가 없습니다. 회사명 / 국문: / 영문: 형식인지 확인해 주세요.</div>';
+        commit.style.display = 'none'; return;
+    }
+    host.innerHTML = `<div style="font-size:0.84rem;margin:4px 0 8px;color:var(--text-dim)"><b>${items.length}건</b> 인식됨 — 내용을 확인·수정하고 ‘선택한 강의 등록’을 누르세요.</div>`
+        + items.map((it, i) => {
+            const p = pasteMatchPartner(it.company);
+            const pTag = it.company
+                ? (p ? `<span style="color:var(--primary)">✓ 기존 참여사</span>` : `<span style="color:#c2630a">＋ 신규 참여사로 등록됨</span>`)
+                : '<span class="dim">참여사 없음</span>';
+            return `<div class="card" data-pi="${i}" style="padding:12px;margin-bottom:10px">
+                <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px">
+                    <input type="checkbox" class="paste-inc" checked> 강의 ${i + 1} · ${pTag}
+                </label>
+                <div class="modal-field" style="margin-bottom:6px"><label>참여사(회사)</label><input class="paste-company" value="${escapeHtml(it.company)}"></div>
+                <div class="modal-field" style="margin-bottom:6px"><label>제목(국문) *</label><textarea class="paste-ko" rows="3">${escapeHtml(it.titleKo)}</textarea></div>
+                <div class="modal-field" style="margin:0"><label>제목(영문)</label><textarea class="paste-en" rows="3">${escapeHtml(it.titleEn)}</textarea></div>
+            </div>`;
+        }).join('');
+    commit.style.display = '';
+};
+window.commitPaste = async function () {
+    if (!AdminAuth.requireEdit() || !CONF_ID) return;
+    const chosen = [...document.querySelectorAll('#pastePreview [data-pi]')]
+        .filter(c => c.querySelector('.paste-inc').checked)
+        .map(c => ({ company: c.querySelector('.paste-company').value.trim(), titleKo: c.querySelector('.paste-ko').value.trim(), titleEn: c.querySelector('.paste-en').value.trim() }))
+        .filter(x => x.titleKo || x.titleEn);
+    if (!chosen.length) { Toast.warning('등록할 강의를 선택하세요.'); return; }
+    if (chosen.some(x => !x.titleKo)) { Toast.warning('국문 제목이 비어 있는 강의가 있습니다. 확인해 주세요.'); return; }
+    const confTitle = (CONFS.find(c => c.id === CONF_ID) || {}).title || '이 행사';
+    const newCos = [...new Set(chosen.map(x => x.company).filter(c => c && !pasteMatchPartner(c)))];
+    const ok = await confirmDialog(`${chosen.length}건을 "${confTitle}"에 등록할까요?${newCos.length ? `\n\n신규 참여사로 등록될 회사: ${newCos.join(', ')}` : ''}`, { okText: '등록' });
+    if (!ok) return;
+    const btn = document.getElementById('pasteCommitBtn'); btn.disabled = true;
+    try {
+        // 신규 참여사 생성 + 회사→참여사 매핑
+        const partnerUpdates = {}, resolve = {};
+        let pOrder = (Masters.partners || []).length;
+        chosen.forEach(it => {
+            if (!it.company || resolve[it.company] !== undefined) return;
+            const p = pasteMatchPartner(it.company);
+            if (p) { resolve[it.company] = { id: p.id, nameKo: p.nameKo || '', nameEn: p.nameEn || '' }; }
+            else { const pid = uuid(); partnerUpdates[pid] = { nameKo: it.company, nameEn: '', products: [], order: pOrder++, createdAt: firebase.database.ServerValue.TIMESTAMP }; resolve[it.company] = { id: pid, nameKo: it.company, nameEn: '' }; }
+        });
+        if (Object.keys(partnerUpdates).length) await database.ref('/adminPartners').update(partnerUpdates);
+        // 강의풀 생성
+        const lecUpdates = {}; let order = POOL.length;
+        chosen.forEach(it => {
+            const r = it.company ? resolve[it.company] : null;
+            lecUpdates['lecturePool/' + uuid()] = {
+                titleKo: it.titleKo, titleEn: it.titleEn, memo: '', memoPublic: false,
+                duration: 20, categories: [], tags: [], types: [], speakers: [],
+                partnerId: r ? r.id : '', partnerKo: r ? r.nameKo : '', partnerEn: r ? r.nameEn : '',
+                productKo: '', productEn: '', productCategory: '', productDesc: '',
+                order: order++, createdAt: firebase.database.ServerValue.TIMESTAMP, updatedAt: firebase.database.ServerValue.TIMESTAMP
+            };
+        });
+        await adminConfRef().update(lecUpdates);
+        logActivity('create', 'lecture', `붙여넣기로 강의 ${chosen.length}건 등록${newCos.length ? ` (신규 참여사 ${newCos.length})` : ''}`, { confId: CONF_ID, confTitle });
+        Toast.success(`${chosen.length}건을 등록했습니다.${newCos.length ? ` (신규 참여사 ${newCos.length}곳 포함)` : ''}`);
+        closePasteModal();
+    } catch (e) { Toast.error('등록 실패: ' + (e.message || e)); }
+    finally { btn.disabled = false; }
+};
+
 // 풀 강의 수정 시, 시간표에 배치된 사본도 갱신 (order/lectureId 유지)
 function propagateToPlacements(lectureId, data) {
     if (!CONF_ROOMS) return;
