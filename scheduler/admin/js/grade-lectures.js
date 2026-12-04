@@ -110,6 +110,25 @@ function glSpeaker(l) {
 }
 function glSlotLabel(C, i, n) { return n > 1 ? `${C}${i + 1}` : C; }
 
+// 등급 이름에 맞는 이모지 (행사마다 등급명이 달라 키워드 매칭 + 미매칭은 색상 팔레트로 구분)
+function glGradeEmoji(key, idx) {
+    if (key === '__none__') return '⚪';
+    const s = String(key).toUpperCase().replace(/\s/g, '');
+    const map = [
+        [/(MEGA|메가)/, '👑'],
+        [/(DIAMOND|다이아)/, '💎'],
+        [/(PLATINUM|플래티|플레티)/, '🏆'],
+        [/(GOLD|골드)/, '🥇'],
+        [/(SILVER|실버)/, '🥈'],
+        [/(BRONZE|브론즈|브론|동)/, '🥉'],
+        [/(VIP|프리미엄|PREMIUM)/, '⭐'],
+        [/(PARTNER|파트너|스폰서|SPONSOR)/, '🤝']
+    ];
+    for (const [re, em] of map) if (re.test(s)) return em;
+    const palette = ['🔶', '🔷', '🟣', '🟢', '🟡', '🔴', '🟠', '🟤'];
+    return palette[idx % palette.length];
+}
+
 // 등급 판정: 행사별(confPartners) 등급만 사용. 지정 전엔 미지정('').
 // (등급은 행사마다 다르므로 전역 마스터 등급은 쓰지 않는다 — 참여사 관리 confGradeOf와 동일)
 function glGradeOf(pid) {
@@ -186,9 +205,9 @@ function renderGrade() {
         <th style="width:36px">#</th><th style="width:150px">업체명</th><th style="width:160px">제품명</th>
         <th style="width:110px">강의</th><th style="width:130px">연자</th>
         <th>강의제목 (국문)</th><th>강의제목 (영문)</th></tr></thead><tbody>`;
-    order.forEach(k => {
+    order.forEach((k, gi) => {
         const comps = groups.get(k);
-        html += `<tr class="gl-grade-row"><td colspan="7">🏅 ${escapeHtml(gradeName(k))} <span class="dim" style="font-weight:400">· ${comps.length}개사</span></td></tr>`;
+        html += `<tr class="gl-grade-row"><td colspan="7">${glGradeEmoji(k, gi)} ${escapeHtml(gradeName(k))} <span class="dim" style="font-weight:400">· ${comps.length}개사</span></td></tr>`;
         comps.forEach((pid, ci) => {
             totalCompanies++;
             const nm = glPartnerName(pid);
