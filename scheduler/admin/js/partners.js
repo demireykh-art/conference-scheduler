@@ -309,6 +309,92 @@ window.saveContacts = function () {
         .catch(e => Toast.error('저장 실패: ' + e.message));
 };
 
+/* ---------- 강의 바로 등록 (참여사 → 이 행사 강의풀) ---------- */
+let PTN_LEC_PID = null;
+let PTN_SPK_CACHE = null;   // /adminSpeakers 1회 로드 캐시 (강의 등록 시에만)
+
+window.openPtnLecModal = function (pid) {
+    if (!AdminAuth.requireEdit()) return;
+    if (!PLACED_CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); return; }
+    const p = PARTNERS.find(x => x.id === pid);
+    if (!p) return;
+    PTN_LEC_PID = pid;
+    document.getElementById('ptnLecTitle').textContent = `강의 등록 — ${p.nameKo || p.nameEn || ''}`;
+    document.getElementById('ptnLecSub').textContent = `행사: ${PLACED_CONF_NAME} · 스폰서: ${p.nameKo || ''}${p.nameEn ? ' (' + p.nameEn + ')' : ''}`;
+    ['ptnLecTitleKo', 'ptnLecTitleEn', 'ptnLecSpeakerKo', 'ptnLecSpeakerEn', 'ptnLecAffil'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    document.getElementById('ptnLecDur').value = 20;
+    document.getElementById('ptnLecModal').classList.add('open');
+    setTimeout(() => document.getElementById('ptnLecTitleKo').focus(), 50);
+};
+window.closePtnLecModal = function () { document.getElementById('ptnLecModal').classList.remove('open'); };
+
+function ptnSpkNorm(s) { return String(s == null ? '' : s).replace(/\s|원장님|교수님|선생님|원장|교수|선생|박사|님/g, '').toLowerCase(); }
+
+window.savePtnLec = async function () {
+    if (!AdminAuth.requireEdit()) return;
+    if (!PLACED_CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); return; }
+    const p = PARTNERS.find(x => x.id === PTN_LEC_PID);
+    const titleKo = document.getElementById('ptnLecTitleKo').value.trim();
+    const titleEn = document.getElementById('ptnLecTitleEn').value.trim();
+    const spkKo = document.getElementById('ptnLecSpeakerKo').value.trim();
+    const spkEn = document.getElementById('ptnLecSpeakerEn').value.trim();
+    const affil = document.getElementById('ptnLecAffil').value.trim();
+    const duration = Math.max(1, parseInt(document.getElementById('ptnLecDur').value, 10) || 20);
+    if (!titleKo) { Toast.warning('강의 제목(국문)을 입력하세요.'); return; }
+
+    const base = database.ref('/adminConferences/' + PLACED_CONF_ID);
+    const btn = document.querySelector('#ptnLecModal .modal-actions .btn-primary'); if (btn) btn.disabled = true;
+    try {
+        // 1) 연자 매칭/생성 (마스터 /adminSpeakers)
+        let speakers = [];
+        if (spkKo || spkEn) {
+            if (!PTN_SPK_CACHE) PTN_SPK_CACHE = (await database.ref('/adminSpeakers').once('value')).val() || {};
+            const all = PTN_SPK_CACHE;
+            const nKo = ptnSpkNorm(spkKo), nEn = ptnSpkNorm(spkEn);
+            let sid = '', sdata = null;
+            for (const [id, v] of Object.entries(all)) {
+                if (!v) continue;
+                const vko = ptnSpkNorm(v.nameKo), ven = ptnSpkNorm(v.nameEn);
+                if ((nKo && (vko === nKo || ven === nKo)) || (nEn && (ven === nEn || vko === nEn))) { sid = id; sdata = v; break; }
+            }
+            if (!sid) {
+                sid = uuid();
+                sdata = { nameKo: spkKo || spkEn, nameEn: spkEn || '', affiliationKo: affil || '', affiliationEn: '', order: Object.keys(all).length, createdAt: firebase.database.ServerValue.TIMESTAMP };
+                await database.ref('/adminSpeakers/' + sid).set(sdata);
+                PTN_SPK_CACHE[sid] = sdata;   // 캐시에 반영 (중복 생성 방지)
+            }
+            speakers = [{ id: sid, nameKo: sdata.nameKo || spkKo, nameEn: sdata.nameEn || spkEn || '', affiliationKo: sdata.affiliationKo || affil || '', affiliationEn: sdata.affiliationEn || '' }];
+            // 행사별 연자/사회자(confSpeakers)에 연결
+            const curCS = (await base.child('confSpeakers/' + sid).once('value')).val();
+            if (!curCS) {
+                const csAll = (await base.child('confSpeakers').once('value')).val() || {};
+                await base.child('confSpeakers/' + sid).set({ role: '연자', order: Object.keys(csAll).length });
+            }
+        }
+        // 2) 강의풀 생성
+        const lid = uuid();
+        await base.child('lecturePool/' + lid).set({
+            titleKo, titleEn, memo: '', memoPublic: false, duration,
+            categories: [], tags: [], types: [], speakers,
+            partnerId: PTN_LEC_PID, partnerKo: p ? (p.nameKo || '') : '', partnerEn: p ? (p.nameEn || '') : '',
+            productKo: '', productEn: '', productCategory: '', productDesc: '',
+            order: Date.now(), createdAt: firebase.database.ServerValue.TIMESTAMP, updatedAt: firebase.database.ServerValue.TIMESTAMP
+        });
+        // 3) 이 회사가 아직 '참가'가 아니면 참가로 표시 (강의 = 참여 전제)
+        if (!CONF_PARTNERS.has(PTN_LEC_PID)) {
+            await base.update({
+                ['confPartners/' + PTN_LEC_PID]: { order: CONF_PARTNERS.size, grade: (CONF_PARTNER_MAP[PTN_LEC_PID] && CONF_PARTNER_MAP[PTN_LEC_PID].grade) || '' },
+                ['prePartners/' + PTN_LEC_PID]: null
+            });
+        }
+        logActivity('create', 'lecture', `참여사 "${p ? p.nameKo : ''}" 강의 "${titleKo}" 등록${speakers.length ? ' (연자 ' + speakers[0].nameKo + ')' : ''}`, { confId: PLACED_CONF_ID, confTitle: PLACED_CONF_NAME, entityId: lid });
+        Toast.success('강의를 등록했습니다. 강의 관리·시간표에서 확인하세요.');
+        closePtnLecModal();
+    } catch (e) {
+        Toast.error('강의 등록 실패: ' + (e.message || e));
+    } finally { if (btn) btn.disabled = false; }
+};
+
 function renderPartners() {
     document.getElementById('ptnCount').textContent = PARTNERS.length;
     const partCountEl = document.getElementById('ptnPartCount');
@@ -386,6 +472,7 @@ function renderPartners() {
             <td>${joined ? (tags || '<span class="dim">-</span>') : '<span class="dim">-</span>'}</td>
             <td>
                 <div class="row-actions">
+                    ${hasConf ? `<button class="btn btn-sm btn-primary" title="이 회사 강의(제목·연자)를 이 행사에 바로 등록" onclick="openPtnLecModal('${p.id}')">➕ 강의</button>` : ''}
                     <button class="btn btn-sm" onclick="editPartner('${p.id}')">수정</button>
                     <button class="btn btn-sm btn-danger-ghost" onclick="deletePartner('${p.id}')">삭제</button>
                 </div>
