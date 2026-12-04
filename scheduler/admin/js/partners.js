@@ -33,8 +33,8 @@ PTN_ROOT.on('value', snap => {
 database.ref('/adminBoothBenefits').once('value').then(s => {
     const v = s.val();
     if (v && Array.isArray(v.columns) && Array.isArray(v.grades)) BOOTH_TEMPLATE = v;
-    applyBooth(); populateGradeSelect(); renderPartners();
-}).catch(() => { populateGradeSelect(); renderPartners(); });
+    applyBooth(); populateGradeSelect(); populateGradeFilter(); renderPartners();
+}).catch(() => { populateGradeSelect(); populateGradeFilter(); renderPartners(); });
 
 // 현재 선택 행사의 부스 표 → BOOTH 반영 (없으면 템플릿 → 기본값)
 // 등급(grades)이 비어 있으면 등급 드롭다운이 텅 비게 되므로, 비어 있으면 다음 소스로 폴백한다.
@@ -109,6 +109,7 @@ function subscribePlacedConf() {
         CONF_BOOTH = (conf.boothBenefits && Array.isArray(conf.boothBenefits.columns) && Array.isArray(conf.boothBenefits.grades)) ? conf.boothBenefits : null;
         applyBooth();
         populateGradeSelect();
+        populateGradeFilter();
         PLACED = {};
         Object.values(conf.rooms || {}).forEach(room =>
             Object.values(room.sessions || {}).forEach(sess =>
@@ -137,6 +138,25 @@ function populateGradeSelect() {
         BOOTH.grades.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
     sel.value = cur;
 }
+
+// 등급별 보기 필터 드롭다운 — 선택한 행사의 등급 목록으로 채움(행사마다 등급이 다름)
+function populateGradeFilter() {
+    const sel = document.getElementById('ptnGradeFilter');
+    if (!sel) return;
+    let saved = sel.value;
+    if (!saved) { try { saved = localStorage.getItem('asls_ptnGradeFilter') || ''; } catch (e) { } }
+    sel.innerHTML = '<option value="">전체 등급</option>'
+        + BOOTH.grades.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('')
+        + '<option value="__none__">(등급 미지정)</option>';
+    // 저장된 선택이 이 행사 등급 목록에 있으면 유지, 없으면 초기화
+    sel.value = (saved === '__none__' || BOOTH.grades.includes(saved)) ? saved : '';
+    try { localStorage.setItem('asls_ptnGradeFilter', sel.value); } catch (e) { }
+}
+window.onPtnGradeChange = function () {
+    const sel = document.getElementById('ptnGradeFilter');
+    try { localStorage.setItem('asls_ptnGradeFilter', sel ? sel.value : ''); } catch (e) { }
+    renderPartners();
+};
 
 // 선택 행사 기준 파트너 등급 (없으면 예전 마스터 등급으로 폴백)
 function confGradeOf(p) {
@@ -367,14 +387,19 @@ function renderPartners() {
     // 참가 현황별 보기: 전체 / 본행사 참가 / 신청전 / 미참가
     // ★ 검색 중에는 '참가 현황' 필터를 적용하지 않는다 — 이름으로 찾을 땐 참가 여부와 무관하게 전부 보여야
     //   (안 그러면 "이미 등록됐다는데 검색엔 안 보임" 같은 혼란이 생김)
+    const gradeSel = document.getElementById('ptnGradeFilter');
+    const gradeMode = gradeSel ? gradeSel.value : '';
     const noteEl = document.getElementById('ptnFilterNote');
     if (q) {
-        if (noteEl) noteEl.textContent = statusMode ? '🔎 검색 중에는 ‘참가 현황’ 필터를 무시합니다' : '';
+        if (noteEl) noteEl.textContent = (statusMode || gradeMode) ? '🔎 검색 중에는 ‘참가 현황·등급’ 필터를 무시합니다' : '';
     } else {
         if (noteEl) noteEl.textContent = '';
         if (statusMode === 'joined') list = list.filter(p => CONF_PARTNERS.has(p.id));
         else if (statusMode === 'pre') list = list.filter(p => PRE_PARTNERS.has(p.id));
         else if (statusMode === 'none') list = list.filter(p => !CONF_PARTNERS.has(p.id) && !PRE_PARTNERS.has(p.id));
+        // 등급별 보기: 참가 회사에 한해 해당 행사 등급으로 필터 (행 표시 등급 = confGradeOf 기준)
+        if (gradeMode === '__none__') list = list.filter(p => CONF_PARTNERS.has(p.id) && !confGradeOf(p));
+        else if (gradeMode) list = list.filter(p => CONF_PARTNERS.has(p.id) && confGradeOf(p) === gradeMode);
     }
     list = sortList(list, PTN_SORT, 'nameKo');
 
