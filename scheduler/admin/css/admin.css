@@ -1808,3 +1808,12 @@ html.modal-open, body.modal-open { overflow: hidden; }
 /* 연자 제목 수정 표시 */
 .badge-title-edit { background: #fff4e5; color: #b4580a; border: 1px solid #f3c48a; cursor: pointer; margin-left: 4px; font-weight: 700; }
 .badge-title-edit:hover { background: #ffe8cc; }
+
+/* ---------- 임베드 모드: 강의 등록 폼을 iframe으로 띄울 때(참여사 관리) ----------
+   페이지 크롬(사이드바·상단바·목록)은 숨기고 모달 오버레이만 보이게 한다. */
+body.embed-mode { background: transparent !important; }
+body.embed-mode .admin-layout { display: none !important; }
+
+/* 부모 페이지에서 iframe을 전체 화면으로 띄우는 오버레이 (iframe 내부 모달이 배경 딤 담당) */
+#lecFrameOverlay { position: fixed; inset: 0; z-index: 4000; background: rgba(15, 23, 42, 0.32); }
+#lecFrameOverlay > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }

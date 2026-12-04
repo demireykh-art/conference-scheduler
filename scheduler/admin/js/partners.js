@@ -309,17 +309,44 @@ window.saveContacts = function () {
         .catch(e => Toast.error('저장 실패: ' + e.message));
 };
 
-/* ---------- 강의 바로 등록 → 강의 관리의 '강의 등록' 폼을 그대로 재사용 ----------
-   참여사 행의 '➕ 강의'를 누르면, 강의 관리 페이지로 이동하면서 등록 폼을
-   이 행사 + 이 회사가 선택된 채로 자동으로 연다. (연자 자동완성·분류·제품 등
-   실제 폼을 그대로 쓰므로 간이 폼과 달리 중복 연자 생성 위험이 없다.)          */
+/* ---------- 강의 바로 등록 → 강의 관리의 '강의 등록' 폼을 그 자리에서(iframe) 재사용 ----------
+   참여사 행의 '➕ 강의'를 누르면, 페이지 이동 없이 강의 관리의 실제 등록 폼을
+   iframe 모달로 띄운다(이 행사 + 이 회사 자동 선택). 연자 자동완성·분류·제품 등
+   실제 폼을 그대로 쓰므로 중복 연자 생성 위험이 없고, 저장하면 이 자리로 복귀한다. */
 window.addLectureForPartner = function (pid) {
     if (!AdminAuth.requireEdit()) return;
     if (!PLACED_CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); return; }
-    const url = 'lectures.html?id=' + encodeURIComponent(PLACED_CONF_ID)
-        + '&newLecture=1&partner=' + encodeURIComponent(pid);
-    location.href = url;
+    const f = document.getElementById('lecFrame');
+    f.src = 'lectures.html?id=' + encodeURIComponent(PLACED_CONF_ID)
+        + '&newLecture=1&embed=1&partner=' + encodeURIComponent(pid);
+    document.getElementById('lecFrameOverlay').style.display = '';
 };
+function closeLecFrame() {
+    const o = document.getElementById('lecFrameOverlay'); if (o) o.style.display = 'none';
+    const f = document.getElementById('lecFrame'); if (f) f.src = 'about:blank';
+}
+window.closeLecFrame = closeLecFrame;
+
+// iframe(강의 등록 폼)에서 오는 저장/닫기 신호 처리
+window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    const d = e.data;
+    if (!d || d.source !== 'asls-lec') return;
+    if (d.type === 'saved') {
+        const pid = d.partnerId;
+        // 강의를 등록했으니, 이 회사가 아직 미참가면 이 행사 '참가'로 표시 (강의 = 참여 전제)
+        if (pid && PLACED_CONF_ID && !CONF_PARTNERS.has(pid)) {
+            database.ref('/adminConferences/' + PLACED_CONF_ID).update({
+                ['confPartners/' + pid]: { order: CONF_PARTNERS.size, grade: (CONF_PARTNER_MAP[pid] && CONF_PARTNER_MAP[pid].grade) || '' },
+                ['prePartners/' + pid]: null
+            }).catch(function () { });
+        }
+        const p = PARTNERS.find(x => x.id === pid);
+        Toast.success(`강의${d.titleKo ? ` "${d.titleKo}"` : ''}를 등록했습니다.${p ? ` (${p.nameKo} 참가로 표시)` : ''}`);
+    } else if (d.type === 'close') {
+        closeLecFrame();
+    }
+});
 
 function renderPartners() {
     document.getElementById('ptnCount').textContent = PARTNERS.length;
