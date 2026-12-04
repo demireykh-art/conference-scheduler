@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="assets/favicon-64.png">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="ASLS 행사 관리">
+    <title>등급별 강의 구성표 · ASLS 행사 관리</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+    <div class="admin-layout">
+        <div id="sidebarMount"></div>
+        <main class="main">
+            <div class="main-topbar">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+                    <h1 class="main-title">등급별 강의 구성표 <span style="font-size:0.6em;color:var(--text-dim)">등급 → 업체 → 강의 슬롯 (강의 관리 데이터 자동 반영)</span></h1>
+                </div>
+                <button class="btn btn-sm" onclick="exportGradeLectures()" title="이 화면을 엑셀로 내려받습니다">📥 엑셀 내보내기</button>
+            </div>
+            <div class="main-body">
+                <div class="info-banner">
+                    <div class="info-ico">i</div>
+                    <div class="info-title">부스 등급·혜택과 강의 관리에 등록된 강의를 모아 <b>등급별 구성표</b>로 보여줍니다. 빈 칸은 등급 혜택만큼의 <b>예약 슬롯</b>입니다. 각 칸의 <b>➕/✏️</b>로 그 자리에서 강의를 추가·수정할 수 있어요.</div>
+                </div>
+                <div class="conf-participation-bar">
+                    <span class="cpb-label">행사 선택</span>
+                    <select id="glConfSelect" onchange="changeGlConf(this.value)"
+                        style="padding:8px 11px;border:1px solid var(--border);border-radius:8px;font-size:0.86rem;max-width:320px"></select>
+                    <span id="glSummary" style="color:var(--text-dim);font-size:0.82rem"></span>
+                </div>
+                <div id="glBody"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 강의 등록/수정 폼(강의 관리)을 그 자리에서 띄우는 임베드 오버레이 -->
+    <div id="lecFrameOverlay" style="display:none">
+        <iframe id="lecFrame" title="강의 등록/수정"></iframe>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="js/admin-common.js"></script>
+    <script src="js/version.js"></script>
+    <script src="js/admin-auth.js"></script>
+    <script src="js/masters.js"></script>
+    <script src="js/grade-lectures.js"></script>
+</body>
+</html>

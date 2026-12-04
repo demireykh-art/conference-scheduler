@@ -1817,3 +1817,24 @@ body.embed-mode .admin-layout { display: none !important; }
 /* 부모 페이지에서 iframe을 전체 화면으로 띄우는 오버레이 (iframe 내부 모달이 배경 딤 담당) */
 #lecFrameOverlay { position: fixed; inset: 0; z-index: 4000; background: rgba(15, 23, 42, 0.32); }
 #lecFrameOverlay > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+
+/* ---------- 등급별 강의 구성표 ---------- */
+.gl-table-wrap { overflow-x: auto; padding: 0; }
+.gl-table { min-width: 960px; }
+.gl-table th, .gl-table td { vertical-align: top; }
+.gl-grade-row td { background: var(--primary, #2f6fe4); color: #fff; font-weight: 800; font-size: 0.95rem; padding: 9px 12px; position: sticky; left: 0; }
+.gl-num { text-align: center; color: var(--text-dim); font-weight: 700; }
+.gl-comp { font-size: 0.9rem; }
+.gl-comp .en { font-size: 0.75rem; }
+.gl-prod { font-size: 0.82rem; color: var(--text-dim); white-space: pre-wrap; }
+.gl-slot { text-align: center; font-size: 0.8rem; color: var(--text-dim); white-space: nowrap; }
+.gl-spk { font-size: 0.84rem; white-space: pre-wrap; }
+.gl-title { font-size: 0.86rem; line-height: 1.45; }
+.gl-titleen { font-size: 0.82rem; color: var(--text-dim); line-height: 1.4; }
+.gl-empty { background: repeating-linear-gradient(45deg, transparent, transparent 7px, rgba(0,0,0,0.025) 7px, rgba(0,0,0,0.025) 14px); }
+.gl-empty .gl-slot { color: #b08900; font-weight: 700; }
+.gl-add { background: transparent; border: 1px dashed var(--border); color: var(--primary, #2f6fe4); border-radius: 7px; padding: 4px 9px; font-size: 0.78rem; cursor: pointer; }
+.gl-add:hover { background: rgba(47,111,228,0.08); }
+.gl-mini { margin-left: 6px; background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; font-size: 0.72rem; color: var(--text-dim); cursor: pointer; vertical-align: middle; }
+.gl-mini:hover { background: var(--hover, #f1f4f9); }
+@media (prefers-color-scheme: dark) { .gl-empty { background: repeating-linear-gradient(45deg, transparent, transparent 7px, rgba(255,255,255,0.03) 7px, rgba(255,255,255,0.03) 14px); } }

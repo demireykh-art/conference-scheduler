@@ -158,7 +158,7 @@ function subscribeConf() {
     if (_roomsSub) _roomsSub.off();
     if (_boothSub) _boothSub.off();
     _poolSub = adminConfRef().child('lecturePool');
-    _poolSub.on('value', snap => { POOL = toOrderedArray(snap.val()); renderPool(); });
+    _poolSub.on('value', snap => { POOL = toOrderedArray(snap.val()); renderPool(); document.dispatchEvent(new CustomEvent('pool-change')); });
     _roomsSub = adminConfRef().child('rooms');
     _roomsSub.on('value', snap => { CONF_ROOMS = snap.val() || {}; renderPool(); });
     // 이 행사 부스 등급 혜택 열 → 강의 유형 체크박스에 반영
@@ -1228,27 +1228,44 @@ window.doMoveLecture = async function (mode) {
 window.toggleDupFilter = function () { LEC_DUP_ONLY = !LEC_DUP_ONLY; if (LEC_DUP_ONLY) LEC_UNPLACED_ONLY = false; renderPool(); };
 window.toggleUnplacedFilter = function () { LEC_UNPLACED_ONLY = !LEC_UNPLACED_ONLY; if (LEC_UNPLACED_ONLY) LEC_DUP_ONLY = false; renderPool(); };
 
-/* ---------- 딥링크: 참여사 관리 '➕ 강의'에서 넘어오면 강의 등록 폼 자동 열기 ----------
-   lectures.html?id=<confId>&newLecture=1&partner=<partnerId>
-   → 실제 강의 등록 폼을 그대로 열고, 해당 파트너사를 미리 선택해 둔다.          */
+/* ---------- 딥링크: 참여사 관리/구성표에서 넘어오면 강의 폼 자동 열기 ----------
+   신규: lectures.html?id=<confId>&newLecture=1&partner=<partnerId>&type=<강의종류>
+   수정: lectures.html?id=<confId>&editLecture=<lectureId>
+   (embed=1 이면 iframe 임베드 모드)                                               */
 (function () {
     const sp = new URLSearchParams(location.search);
-    if (sp.get('newLecture') !== '1') return;
+    const NEWL = sp.get('newLecture') === '1';
+    const EDIT_ID = sp.get('editLecture') || '';
+    if (!NEWL && !EDIT_ID) return;
     const AUTO_PARTNER = sp.get('partner') || '';
-    let done = false, mastersLoaded = false;
+    const AUTO_TYPE = sp.get('type') || '';
+    let done = false, mastersLoaded = false, poolLoaded = false;
+    function cleanUrl() {
+        try { const u = new URL(location);['newLecture', 'partner', 'type', 'editLecture'].forEach(k => u.searchParams.delete(k)); history.replaceState(null, '', u); } catch (e) { }
+    }
     function tryOpen() {
         if (done) return;
-        if (!mastersLoaded) return;                 // 파트너 조회 위해 마스터 로드 대기
+        if (!mastersLoaded) return;                 // 마스터(파트너/제품) 로드 대기
         if (!(window.AdminAuth && AdminAuth.user)) return;   // 편집 권한 로그인 대기
+        if (EDIT_ID) {
+            if (!poolLoaded) return;                // 강의풀 로드 대기(수정 대상 조회)
+            const l = (typeof POOL !== 'undefined') ? POOL.find(x => x.id === EDIT_ID) : null;
+            done = true;
+            if (l) { editLecture(EDIT_ID); }
+            else { Toast.warning('수정할 강의를 찾지 못했습니다.'); embedNotify({ type: 'close' }); }
+            cleanUrl();
+            return;
+        }
         done = true;
         openLectureModal();
         const p = AUTO_PARTNER ? Masters.partner(AUTO_PARTNER) : null;
         if (p) setPartner(p);
         else if (AUTO_PARTNER) Toast.info('선택한 참여사를 찾지 못해 파트너사는 직접 선택해 주세요.');
-        // URL 정리 — 새로고침 시 모달이 다시 열리지 않도록
-        try { const u = new URL(location); u.searchParams.delete('newLecture'); u.searchParams.delete('partner'); history.replaceState(null, '', u); } catch (e) { }
+        if (AUTO_TYPE) { try { setTypes([AUTO_TYPE]); } catch (e) { } }   // 강의종류 미리 지정 → 해당 슬롯에 들어감
+        cleanUrl();
     }
     document.addEventListener('masters-change', () => { mastersLoaded = true; tryOpen(); });
+    document.addEventListener('pool-change', () => { poolLoaded = true; tryOpen(); });
     if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(tryOpen); else document.addEventListener('DOMContentLoaded', tryOpen);
 })();
 
