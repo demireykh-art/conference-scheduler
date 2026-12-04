@@ -51,7 +51,10 @@
                         style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem">
                     <div class="ac-list" id="spkAc"></div>
                 </div>
-                <div style="color:var(--text-dim);font-size:0.85rem;margin-bottom:8px">참여 연자/사회자 <span id="spkCount">0</span>명</div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+                    <span style="color:var(--text-dim);font-size:0.85rem">참여 연자/사회자 <span id="spkCount">0</span>명</span>
+                    <button class="btn btn-sm" title="강의 관리에 등록된 강의의 연자·사회자를 이 목록으로 불러옵니다(누락분 자동 연동)" onclick="resyncConfSpeakers()">🔄 강의에서 연자 불러오기</button>
+                </div>
 
                 <div class="cs-filterbar">
                     <span class="cs-filter-label">일정 필터</span>
