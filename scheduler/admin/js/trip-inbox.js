@@ -45,6 +45,28 @@ function gate() {
 }
 document.addEventListener('admin-auth-change', gate);
 
+// 수동/자동 새로고침 — 모바일에서 탭이 백그라운드로 멈춰 있는 동안 들어온 제출이
+// 실시간 반영이 안 되는 경우가 있어, 탭 복귀/버튼 클릭 시 최신 데이터를 다시 읽어 표시한다.
+window.forceRefreshInbox = function () {
+    if (!(AdminAuth.user && AdminAuth.canEdit && AdminAuth.canEdit())) return;
+    const btn = document.getElementById('tiRefreshBtn'); if (btn) btn.disabled = true;
+    TI_REF.once('value')
+        .then(snap => {
+            const arr = []; snap.forEach(ch => arr.push({ ...ch.val(), id: ch.key }));
+            arr.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
+            SUBS = arr;
+            [...new Set(arr.map(s => s.confId).filter(Boolean))].forEach(cid => {
+                if (CONF_TITLES[cid] == null) database.ref('/adminConferences/' + cid + '/title').once('value').then(s => { CONF_TITLES[cid] = s.val() || cid; render(); }).catch(() => { });
+            });
+            render();
+        })
+        .catch(e => Toast && Toast.error && Toast.error('새로고침 실패: ' + (e.message || e)))
+        .finally(() => { if (btn) btn.disabled = false; });
+};
+// 탭이 다시 보일 때(모바일 복귀 등) 자동 새로고침
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tiSub) forceRefreshInbox(); });
+window.addEventListener('focus', () => { if (tiSub) forceRefreshInbox(); });
+
 function fmtTs(ts) { if (!ts) return '-'; const d = new Date(ts), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 const lecsOf = s => { const l = s && s.lectures; return Array.isArray(l) ? l.filter(Boolean) : (l && typeof l === 'object' ? Object.values(l).filter(Boolean) : []); };
 const isBoard = s => !!s && (s.source === 'board' || (s.travel && s.travel.status === 'domestic') || /^\[ASLS 이사회 앱\]/.test(s.note || ''));
