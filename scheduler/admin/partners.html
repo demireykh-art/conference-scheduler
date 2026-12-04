@@ -112,6 +112,49 @@
         </div>
     </div>
 
+    <!-- 강의 바로 등록 모달 (참여사 → 이 행사 강의풀) -->
+    <div class="modal-overlay" id="ptnLecModal">
+        <div class="modal wide">
+            <h3 id="ptnLecTitle">강의 등록</h3>
+            <div id="ptnLecSub" style="font-size:0.82rem;color:var(--text-dim);margin-bottom:12px"></div>
+            <div class="modal-field">
+                <label>강의 제목 (국문) *</label>
+                <input type="text" id="ptnLecTitleKo" placeholder="예: 안면 리프팅의 최신 지견">
+            </div>
+            <div class="modal-field">
+                <label>강의 제목 (영문)</label>
+                <input type="text" id="ptnLecTitleEn" placeholder="예: Recent Advances in Facial Lifting">
+            </div>
+            <div class="modal-grid2">
+                <div class="modal-field">
+                    <label>연자 이름 (국문)</label>
+                    <input type="text" id="ptnLecSpeakerKo" placeholder="예: 홍길동">
+                </div>
+                <div class="modal-field">
+                    <label>연자 이름 (영문)</label>
+                    <input type="text" id="ptnLecSpeakerEn" placeholder="예: Gildong Hong">
+                </div>
+            </div>
+            <div class="modal-grid2">
+                <div class="modal-field">
+                    <label>연자 소속 (선택)</label>
+                    <input type="text" id="ptnLecAffil" placeholder="예: ○○대학교병원">
+                </div>
+                <div class="modal-field">
+                    <label>강의 시간 (분)</label>
+                    <input type="number" id="ptnLecDur" min="1" value="20">
+                </div>
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-dim);margin-top:4px">
+                등록하면 이 행사의 <b>강의 관리</b>(강의풀)에 생성되고, 연자는 <b>행사별 연자/사회자</b>에 자동 연결됩니다.
+            </div>
+            <div class="modal-actions">
+                <button class="btn" onclick="closePtnLecModal()">취소</button>
+                <button class="btn btn-primary" onclick="savePtnLec()">강의 등록</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 담당자(연락처) 모달 -->
     <div class="modal-overlay" id="contactModal">
         <div class="modal wide">
