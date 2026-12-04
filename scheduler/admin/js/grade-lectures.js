@@ -110,13 +110,21 @@ function glSpeaker(l) {
 }
 function glSlotLabel(C, i, n) { return n > 1 ? `${C}${i + 1}` : C; }
 
+// 등급 판정: 행사별(confPartners) 등급 우선, 없으면 마스터 참여사(/adminPartners) 등급 — 참여사 관리(confGradeOf)와 동일
+function glGradeOf(pid) {
+    const cp = GL_PARTNER_MAP[pid];
+    if (cp && cp.grade) return cp.grade;
+    const m = Masters.partner(pid);
+    return (m && m.grade) || '';
+}
+
 function glBuildGroups() {
     const cols = GL_BOOTH.columns.slice();
     const ids = new Set(Object.keys(GL_PARTNER_MAP));
     GL_POOL.forEach(l => { if (l.partnerId) ids.add(l.partnerId); });
     const groups = new Map();   // gradeKey -> [pid]
     ids.forEach(pid => {
-        const grade = (GL_PARTNER_MAP[pid] && GL_PARTNER_MAP[pid].grade) || '';
+        const grade = glGradeOf(pid);
         const key = grade || '__none__';
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(pid);
