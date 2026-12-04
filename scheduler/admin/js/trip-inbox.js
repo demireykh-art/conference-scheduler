@@ -119,7 +119,8 @@ function card(s) {
     const docsLine = docs.length ? `<div class="ti-docs" style="font-size:0.84rem;margin-top:4px">첨부: ${docs.join(' · ')}</div>` : '';
     const badge = s.status === 'approved' ? '<span class="badge badge-ongoing">반영됨</span>' : (s.status === 'rejected' ? '<span class="badge badge-ended">반려</span>' : '');
     const actions = (s.status === 'approved' || s.status === 'rejected')
-        ? `<div class="ti-actions"><button class="btn btn-sm btn-danger-ghost" title="제출 기록만 지웁니다 (강의 관리에 들어간 강의는 그대로 — 강의는 강의 관리에서 삭제)" onclick="deleteTripSub('${s.id}')">🗑 기록 삭제</button></div>`
+        ? `<div class="ti-actions"><button class="btn btn-sm" title="이 제출을 다시 '검토 대기'로 되돌려 재검토/재승인할 수 있게 합니다" onclick="reopenTrip('${s.id}')">↩ 검토 대기로</button>
+           <button class="btn btn-sm btn-danger-ghost" title="제출 기록만 지웁니다 (강의 관리에 들어간 강의는 그대로 — 강의는 강의 관리에서 삭제)" onclick="deleteTripSub('${s.id}')">🗑 기록 삭제</button></div>`
         : `<div class="ti-actions"><button class="btn btn-sm btn-success" onclick="approveTrip('${s.id}')">✔ 승인·반영</button>
            <button class="btn btn-sm btn-danger-ghost" onclick="rejectTrip('${s.id}')">반려</button>
            <button class="btn btn-sm btn-danger-ghost" title="이 제출 기록을 바로 삭제 (오래된·중복 제출 정리용)" onclick="deleteTripSub('${s.id}')">🗑 삭제</button></div>`;
@@ -161,6 +162,14 @@ window.deleteTripSub = async function (id) {
 window.rejectTrip = function (id) {
     if (!AdminAuth.requireEdit()) return;
     TI_REF.child(id + '/status').set('rejected').then(() => Toast.info('반려 처리했습니다.'));
+};
+
+// 처리된(승인/반려) 제출을 다시 '검토 대기'로 되돌림 — 재검토·재승인용
+window.reopenTrip = function (id) {
+    if (!AdminAuth.requireEdit()) return;
+    TI_REF.child(id + '/status').set('pending')
+        .then(() => Toast.success('검토 대기로 되돌렸습니다. 위 목록에서 다시 승인·반영할 수 있습니다.'))
+        .catch(e => Toast.error('되돌리기 실패: ' + (e.message || e)));
 };
 
 window.approveTrip = async function (id) {
