@@ -453,7 +453,8 @@ const SIDE_MENU = [
     {
         group: '강의', gkey: 'lec', collapsible: true, items: [
             { key: 'timetable', label: '🗓️ 시간표' },
-            { key: 'lectures', label: '📚 강의 관리', href: 'lectures.html' }
+            { key: 'lectures', label: '📚 강의 관리', href: 'lectures.html' },
+            { key: 'gradelectures', label: '📊 등급별 강의 구성표', href: 'grade-lectures.html', editOnly: true }
         ]
     },
     {
@@ -493,13 +494,14 @@ window.renderSidebar = function (activeKey) {
     try { lastConf = localStorage.getItem('asls_lastConfId') || ''; } catch (e) { }
     const timetableHref = lastConf ? `timetable.html?id=${lastConf}` : 'timetable.html';
     const confSpkHref = lastConf ? `conf-speakers.html?id=${lastConf}` : 'conf-speakers.html';
+    const gradeLecHref = lastConf ? `grade-lectures.html?id=${lastConf}` : 'grade-lectures.html';
 
     const links = SIDE_MENU.map(g => {
         const visible = g.items.filter(it => (it.href || it.key === 'timetable') && !it.hidden);
         if (!visible.length) return '';
         const items = visible.map(it => {
             const active = it.key === activeKey ? ' active' : '';
-            const href = it.key === 'timetable' ? timetableHref : (it.key === 'confspeakers' ? confSpkHref : it.href);
+            const href = it.key === 'timetable' ? timetableHref : (it.key === 'confspeakers' ? confSpkHref : (it.key === 'gradelectures' ? gradeLecHref : it.href));
             const ext = it.external ? ' target="_blank" rel="noopener"' : '';
             // 관리자/편집자 전용 링크는 기본 숨김 → 확인 시 노출 (applyAdminOnlyLinks / applyEditOnlyLinks)
             const roleCls = it.adminOnly ? ' admin-only' : (it.editOnly ? ' edit-only' : '');
