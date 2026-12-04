@@ -110,12 +110,11 @@ function glSpeaker(l) {
 }
 function glSlotLabel(C, i, n) { return n > 1 ? `${C}${i + 1}` : C; }
 
-// 등급 판정: 행사별(confPartners) 등급 우선, 없으면 마스터 참여사(/adminPartners) 등급 — 참여사 관리(confGradeOf)와 동일
+// 등급 판정: 행사별(confPartners) 등급만 사용. 지정 전엔 미지정('').
+// (등급은 행사마다 다르므로 전역 마스터 등급은 쓰지 않는다 — 참여사 관리 confGradeOf와 동일)
 function glGradeOf(pid) {
     const cp = GL_PARTNER_MAP[pid];
-    if (cp && cp.grade) return cp.grade;
-    const m = Masters.partner(pid);
-    return (m && m.grade) || '';
+    return (cp && cp.grade) || '';
 }
 
 function glBuildGroups() {
