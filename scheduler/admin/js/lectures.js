@@ -7,6 +7,15 @@
 
 let CONFS = [];
 let CONF_ID = new URLSearchParams(location.search).get('id') || '';
+
+/* 임베드 모드: 참여사 관리에서 iframe으로 이 폼만 띄울 때(embed=1).
+   페이지 크롬(사이드바·목록)은 CSS(.embed-mode)로 숨기고, 저장/닫기를 부모에 알린다. */
+const EMBED_MODE = new URLSearchParams(location.search).get('embed') === '1';
+if (EMBED_MODE) { try { document.body.classList.add('embed-mode'); } catch (e) { } }
+function embedNotify(msg) {
+    if (!EMBED_MODE) return;
+    try { (window.parent || window).postMessage(Object.assign({ source: 'asls-lec' }, msg), location.origin); } catch (e) { }
+}
 let CONF_ROOMS = null;      // 배치 여부 판단용
 let POOL = [];
 let LEC_SORT = 'nameAsc';
@@ -699,7 +708,7 @@ window.editLecture = function (id) {
     document.getElementById('lectureModal').classList.add('open');
 };
 
-window.closeLectureModal = function () { document.getElementById('lectureModal').classList.remove('open'); };
+window.closeLectureModal = function () { document.getElementById('lectureModal').classList.remove('open'); embedNotify({ type: 'close' }); };
 
 function buildLectureData() {
     const pid = partnerDraft ? partnerDraft.id : '';
@@ -758,6 +767,7 @@ window.saveLecture = function () {
         adminConfRef().child('lecturePool/' + id).set(data)
             .then(() => {
                 logActivity('create', 'lecture', `강의 "${data.titleKo}" 등록`, { confId: CONF_ID, confTitle, entityId: id });
+                embedNotify({ type: 'saved', partnerId: data.partnerId || '', titleKo: data.titleKo || '' });
                 Toast.success('강의가 등록되었습니다.'); closeLectureModal();
             })
             .catch(e => Toast.error('등록 실패: ' + e.message));
