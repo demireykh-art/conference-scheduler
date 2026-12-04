@@ -244,4 +244,36 @@ window.Contacts = {
 document.addEventListener('admin-auth-change', () => Contacts.watch());
 window.migrateContacts = () => Contacts.migrate().catch(e => Toast.error('이전 실패: ' + (e.message || e)));
 
+/* ---------- 열람(뷰) 로그인 게이트 ----------
+ * 내부 관리 페이지는 '승인된(편집) 계정'만 볼 수 있게 한다.
+ * (예전: 편집만 로그인 필요, 열람은 누구나 → 비로그인 상태로 내부 정보가 노출됐음)
+ * - 비로그인/승인대기면 본문(.main-body)을 감추고 로그인 게이트를 띄운다.
+ * - 공개 제출 페이지(trip-submit, cv-submit)는 admin-auth.js 를 로드하지 않으므로 영향 없음.
+ * - 변경이력/사용방법 등 '전체 공개' 항목은 목록에서 제외.
+ */
+const VIEW_GATED_PAGES = [
+    'index.html', 'conferences.html',
+    'partners.html', 'partners-pool.html', 'booth-benefits.html', 'sponsor-roster.html', 'conf-partners.html',
+    'grade-lectures.html', 'lectures.html', 'timetable.html',
+    'conf-speakers.html', 'speakers.html', 'speaker-schedule.html', 'speaker-dupes.html', 'special-events.html',
+    'trip-inbox.html', 'cv-inbox.html', 'poster.html', 'users.html', 'asls-week.html'
+];
+(function viewLoginGate() {
+    if (!location.pathname.includes('/admin/')) return;
+    const page = location.pathname.split('/').pop() || 'index.html';
+    if (VIEW_GATED_PAGES.indexOf(page) < 0) return;
+    // 로그인 판별 전(초기)엔 본문을 가려 '깜빡' 노출을 막는다.
+    try { document.documentElement.classList.add('view-pending'); } catch (e) { }
+    function apply() {
+        const ok = !!(AdminAuth.user && AdminAuth.role !== 'pending');
+        try {
+            document.documentElement.classList.remove('view-pending');
+            document.body.classList.toggle('view-blocked', !ok);
+        } catch (e) { }
+        if (!ok) openLoginGate();
+    }
+    AdminAuth.onReady(apply);
+    document.addEventListener('admin-auth-change', apply);
+})();
+
 console.log('✅ admin-auth.js 로드 완료');
