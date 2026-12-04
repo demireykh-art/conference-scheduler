@@ -282,11 +282,20 @@
                 + '<div style="color:var(--text-dim)">' + (LANG === 'ko' ? '학회에서 확인 후 반영됩니다. 이 링크를 다시 열면 입력한 내용을 수정해 다시 제출할 수 있습니다(마감 전까지).' : 'The committee will review it. Reopen this link anytime to edit and resubmit (until editing is closed).') + '</div></div>';
         } catch (e) {
             $('tpSubmitBtn').disabled = false;
-            // 규칙이 막으면(마감 등) 친절한 안내
             const msg = (e && (e.message || e) || '') + '';
-            if (/permission|denied|PERMISSION/i.test(msg)) {
-                LOCKED = true; applyLock();
-                setMsg(currentMode() === 'domestic' ? '수정이 마감되어 제출할 수 없습니다. 사무국에 문의해 주세요.' : 'Editing is closed — your submission could not be saved. Please contact the secretariat.', 'tp-err');
+            const isPerm = /permission|denied/i.test(msg);
+            if (isPerm) {
+                // 권한 거부 → '정말 마감인지' 다시 확인한다. 마감이 아니면 다른 원인이므로
+                //  '마감'으로 잘못 안내하지 않고 실제 코드를 보여 사무국이 진단할 수 있게 한다.
+                let locked = false;
+                try { locked = CONF_ID ? (await database.ref('/adminConferences/' + CONF_ID + '/submitLocked').once('value')).val() === true : false; } catch (_) { }
+                if (locked) {
+                    LOCKED = true; applyLock();
+                    setMsg(currentMode() === 'domestic' ? '수정이 마감되어 제출할 수 없습니다. 사무국에 문의해 주세요.' : 'Editing is closed — please contact the secretariat.', 'tp-err');
+                } else {
+                    console.error('[trip-submit] 쓰기 거부(마감 아님):', e);
+                    setMsg((LANG === 'ko' ? '제출이 거부되었습니다. 사무국에 문의해 주세요. (코드: ' : 'Submission rejected. Please contact the secretariat. (code: ') + msg + ')', 'tp-err');
+                }
             } else {
                 setMsg((LANG === 'ko' ? '제출 실패: ' : 'Submit failed: ') + msg, 'tp-err');
             }
