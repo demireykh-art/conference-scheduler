@@ -158,10 +158,11 @@ window.onPtnGradeChange = function () {
     renderPartners();
 };
 
-// 선택 행사 기준 파트너 등급 (없으면 예전 마스터 등급으로 폴백)
+// 선택 행사 기준 파트너 등급 — 행사별(confPartners)만 사용. 지정 전엔 미지정('').
+// (등급은 행사마다 다르므로 전역 마스터 등급(p.grade)은 쓰지 않는다)
 function confGradeOf(p) {
     const cp = CONF_PARTNER_MAP[p.id];
-    return (cp && cp.grade) || p.grade || '';
+    return (cp && cp.grade) || '';
 }
 
 // 숫자 혜택인지 판별 (셀 값이 순수 숫자)
