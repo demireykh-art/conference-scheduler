@@ -459,6 +459,7 @@ const SIDE_MENU = [
     {
         group: '연자', gkey: 'spk', collapsible: true, items: [
             { key: 'speakers', label: '🧑‍⚕️ 전체 연자 리스트', href: 'speakers.html' },
+            { key: 'confspeakers', label: '🗣️ 행사별 연자/사회자', href: 'conf-speakers.html' },
             { key: 'spksched', label: '🗂️ 연자별 강의 일정', href: 'speaker-schedule.html' },
             { key: 'special', label: '🎟️ 특별행사 참석명단', href: 'special-events.html' },
             { key: 'spkdupes', label: '🔍 중복 연자 점검', href: 'speaker-dupes.html' }
@@ -491,13 +492,14 @@ window.renderSidebar = function (activeKey) {
     let lastConf = '';
     try { lastConf = localStorage.getItem('asls_lastConfId') || ''; } catch (e) { }
     const timetableHref = lastConf ? `timetable.html?id=${lastConf}` : 'timetable.html';
+    const confSpkHref = lastConf ? `conf-speakers.html?id=${lastConf}` : 'conf-speakers.html';
 
     const links = SIDE_MENU.map(g => {
         const visible = g.items.filter(it => (it.href || it.key === 'timetable') && !it.hidden);
         if (!visible.length) return '';
         const items = visible.map(it => {
             const active = it.key === activeKey ? ' active' : '';
-            const href = it.key === 'timetable' ? timetableHref : it.href;
+            const href = it.key === 'timetable' ? timetableHref : (it.key === 'confspeakers' ? confSpkHref : it.href);
             const ext = it.external ? ' target="_blank" rel="noopener"' : '';
             // 관리자/편집자 전용 링크는 기본 숨김 → 확인 시 노출 (applyAdminOnlyLinks / applyEditOnlyLinks)
             const roleCls = it.adminOnly ? ' admin-only' : (it.editOnly ? ' edit-only' : '');

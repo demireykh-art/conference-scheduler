@@ -4,7 +4,9 @@
  * 상세(이름·소속·사진)는 연자 마스터(/adminSpeakers)에서 조회
  */
 
-const CONF_ID = new URLSearchParams(location.search).get('id');
+// ?id 없으면 마지막으로 보던 행사로 (사이드바 '행사별 연자/사회자' 탭 진입용)
+const CONF_ID = new URLSearchParams(location.search).get('id') || (() => { try { return localStorage.getItem('asls_lastConfId') || ''; } catch (e) { return ''; } })();
+try { if (CONF_ID) localStorage.setItem('asls_lastConfId', CONF_ID); } catch (e) { }
 const cRef = () => database.ref('/adminConferences/' + CONF_ID);
 let CONF_SPK = [];   // [{id, role, order}]
 let CONF_ROOMS = {}; // 일정(강의/사회) 계산용
@@ -17,8 +19,9 @@ let CONF_CONFLICTS = new Set();    // 중복(연자 시간겹침) refId 집합 (
 let CONF_DUPPLACE = new Set();     // 중복배치(같은 강의 2곳 이상) lectureId 집합
 const SPEAKER_TRAVEL_MIN = 10;     // 다른 룸 이동 버퍼(분) — 시간표와 동일
 
-document.getElementById('sidebarMount').innerHTML = renderSidebar('events');
+document.getElementById('sidebarMount').innerHTML = renderSidebar('confspeakers');
 Masters.init();
+loadCsConfSelect();   // 상단 행사 선택 드롭다운
 
 // 카카오 공유(반자동) 초기화 — 앱키 있으면 활성화
 try { if (window.Kakao && window.KAKAO_JS_KEY && !Kakao.isInitialized()) Kakao.init(window.KAKAO_JS_KEY); } catch (e) { }
@@ -37,6 +40,62 @@ if (!CONF_ID) {
     cRef().child('lecturePool').on('value', snap => { CONF_POOL = snap.val() || {}; render(); });
     cRef().child('submitConfig').on('value', snap => { CONF_SUBMIT = snap.val() || {}; });
     cRef().child('submitLocked').on('value', snap => { SUBMIT_LOCKED = snap.val() === true; renderLockBar(); });
+}
+
+/* ---------- 상단 행사 선택 드롭다운 (사이드바 탭으로 들어왔을 때 전환용) ---------- */
+function loadCsConfSelect() {
+    const sel = document.getElementById('csConfSelect'); if (!sel) return;
+    const DB = (window.AppConfig && AppConfig.firebase && AppConfig.firebase.databaseURL) || '';
+    const fill = arr => {
+        const list = arr.sort((a, b) => a.order - b.order || (a.title || '').localeCompare(b.title || '', 'ko'));
+        sel.innerHTML = list.length ? list.map(c => `<option value="${c.id}" ${c.id === CONF_ID ? 'selected' : ''}>${escapeHtml(c.title || '(제목 없음)')}</option>`).join('') : '<option value="">(행사 없음)</option>';
+        if (!CONF_ID && list.length) changeCsConf(list[0].id);   // 선택된 행사가 없으면 첫 행사로
+    };
+    fetch(DB + '/adminConferences.json?shallow=true&_=' + Date.now(), { cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then(keymap => {
+            if (!keymap) throw new Error('shallow');
+            return Promise.all(Object.keys(keymap).map(id => Promise.all([
+                database.ref('/adminConferences/' + id + '/title').once('value').then(s => s.val()).catch(() => ''),
+                database.ref('/adminConferences/' + id + '/order').once('value').then(s => s.val()).catch(() => null)
+            ]).then(([title, order]) => ({ id, title: title || '', order: order == null ? 9999 : order }))));
+        })
+        .then(fill)
+        .catch(() => { database.ref('/adminConferences').once('value').then(s => fill(toOrderedArray(s.val() || {}))).catch(() => { }); });
+}
+window.changeCsConf = function (id) {
+    if (!id || id === CONF_ID) return;
+    try { localStorage.setItem('asls_lastConfId', id); } catch (e) { }
+    location.href = 'conf-speakers.html?id=' + encodeURIComponent(id);
+};
+
+/* ---------- 강의/사회 연자 ↔ 연자/사회자 목록 자동 연동 ----------
+   강의풀 연자·세션 사회자인데 confSpeakers 에 없는 사람을 이 목록에 자동 추가해
+   '강의 관리'와 '연자/사회자 관리'가 어긋나지 않게 한다. (편집 권한자만, 1회) */
+let CS_SYNCED = false;
+function syncConfSpeakers() {
+    if (CS_SYNCED || !CONF_ID) return;
+    if (!(window.AdminAuth && AdminAuth.canEdit && AdminAuth.canEdit())) return;
+    if (!(Masters.speakers && Masters.speakers.length)) return;         // 이름 매칭 위해 마스터 필요
+    if (!Object.keys(CONF_POOL).length && !Object.keys(CONF_ROOMS).length) return;
+    const inConf = new Set(CONF_SPK.map(e => e.id));
+    const toAdd = new Map();   // id -> role
+    const consider = (sp, role) => {
+        if (!sp) return;
+        let id = sp.id || '';
+        if (!id && sp.nameKo) { const mm = Masters.speakers.find(x => (x.nameKo || '').trim() === (sp.nameKo || '').trim()); if (mm) id = mm.id; }
+        if (!id || inConf.has(id) || toAdd.has(id)) return;
+        toAdd.set(id, role);
+    };
+    Object.values(CONF_POOL).forEach(lec => (lec && lec.speakers || []).forEach(sp => consider(sp, '연자')));
+    Object.values(CONF_ROOMS).forEach(room => Object.values((room && room.sessions) || {}).forEach(s => consider(s && s.moderator, '좌장')));
+    if (!toAdd.size) { CS_SYNCED = true; return; }
+    CS_SYNCED = true;
+    const updates = {}; let order = CONF_SPK.length;
+    toAdd.forEach((role, id) => { updates['confSpeakers/' + id] = { role, order: order++ }; });
+    cRef().update(updates)
+        .then(() => logActivity('update', 'speaker', `강의·사회에서 연자 ${toAdd.size}명 자동 연동(연자/사회자 목록)`, { confId: CONF_ID }))
+        .catch(() => { CS_SYNCED = false; });
 }
 
 /* ---------- 강의 수정 마감(락) — 연자 입력 링크 제출/수정 잠금 ---------- */
@@ -365,6 +424,7 @@ let SPK_Q = '';
 document.getElementById('spkInput').addEventListener('input', e => { SPK_Q = e.target.value.trim().toLowerCase(); render(); });
 
 function render() {
+    syncConfSpeakers();                       // 강의·사회 연자 자동 연동(편집자, 1회)
     CONF_CONFLICTS = computeConflictIds();   // 중복(연자 겹침) 재계산
     CONF_DUPPLACE = computeDupPlaceIds();     // 중복배치 재계산
     document.getElementById('spkCount').textContent = CONF_SPK.length;
