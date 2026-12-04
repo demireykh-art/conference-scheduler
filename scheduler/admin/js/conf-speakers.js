@@ -37,7 +37,7 @@ if (!CONF_ID) {
     cRef().child('location').once('value').then(s => { CONF_VENUE = s.val() || ''; }).catch(() => { });
     cRef().child('confSpeakers').on('value', snap => { CONF_SPK = toOrderedArray(snap.val()); render(); });
     cRef().child('rooms').on('value', snap => { CONF_ROOMS = snap.val() || {}; populateDateFilter(); render(); });
-    cRef().child('lecturePool').on('value', snap => { CONF_POOL = snap.val() || {}; render(); });
+    cRef().child('lecturePool').on('value', snap => { CONF_POOL = snap.val() || {}; POOL_LOADED = true; render(); });
     cRef().child('submitConfig').on('value', snap => { CONF_SUBMIT = snap.val() || {}; });
     cRef().child('submitLocked').on('value', snap => { SUBMIT_LOCKED = snap.val() === true; renderLockBar(); });
 }
@@ -71,32 +71,49 @@ window.changeCsConf = function (id) {
 
 /* ---------- 강의/사회 연자 ↔ 연자/사회자 목록 자동 연동 ----------
    강의풀 연자·세션 사회자인데 confSpeakers 에 없는 사람을 이 목록에 자동 추가해
-   '강의 관리'와 '연자/사회자 관리'가 어긋나지 않게 한다. (편집 권한자만, 1회) */
-let CS_SYNCED = false;
+   '강의 관리'와 '연자/사회자 관리'가 어긋나지 않게 한다. (편집 권한자만)
+   ★ 예전엔 '1회만' 실행이라, 시간표(rooms)가 강의풀(lecturePool)보다 먼저 로드되면
+     강의풀이 빈 상태로 동기화가 끝나 잠겨버려 '강의엔 있는데 연자목록엔 없음'이 생겼다.
+     → 강의풀이 실제 로드된 뒤에만 돌리고, 누락 연자가 있으면 매번 반영(재진입만 방지). */
+let POOL_LOADED = false;
+let SYNC_INFLIGHT = false;
 function syncConfSpeakers() {
-    if (CS_SYNCED || !CONF_ID) return;
+    if (!CONF_ID || SYNC_INFLIGHT) return;
     if (!(window.AdminAuth && AdminAuth.canEdit && AdminAuth.canEdit())) return;
     if (!(Masters.speakers && Masters.speakers.length)) return;         // 이름 매칭 위해 마스터 필요
-    if (!Object.keys(CONF_POOL).length && !Object.keys(CONF_ROOMS).length) return;
+    if (!POOL_LOADED) return;                                           // 강의풀 로드 전엔 동기화 금지(레이스 방지)
     const inConf = new Set(CONF_SPK.map(e => e.id));
     const toAdd = new Map();   // id -> role
     const consider = (sp, role) => {
         if (!sp) return;
         let id = sp.id || '';
         if (!id && sp.nameKo) { const mm = Masters.speakers.find(x => (x.nameKo || '').trim() === (sp.nameKo || '').trim()); if (mm) id = mm.id; }
+        if (!id && sp.nameEn) { const mm = Masters.speakers.find(x => (x.nameEn || '').trim().toLowerCase() === (sp.nameEn || '').trim().toLowerCase()); if (mm) id = mm.id; }
         if (!id || inConf.has(id) || toAdd.has(id)) return;
         toAdd.set(id, role);
     };
     Object.values(CONF_POOL).forEach(lec => (lec && lec.speakers || []).forEach(sp => consider(sp, '연자')));
     Object.values(CONF_ROOMS).forEach(room => Object.values((room && room.sessions) || {}).forEach(s => consider(s && s.moderator, '좌장')));
-    if (!toAdd.size) { CS_SYNCED = true; return; }
-    CS_SYNCED = true;
+    if (!toAdd.size) return;
+    SYNC_INFLIGHT = true;
     const updates = {}; let order = CONF_SPK.length;
     toAdd.forEach((role, id) => { updates['confSpeakers/' + id] = { role, order: order++ }; });
     cRef().update(updates)
         .then(() => logActivity('update', 'speaker', `강의·사회에서 연자 ${toAdd.size}명 자동 연동(연자/사회자 목록)`, { confId: CONF_ID }))
-        .catch(() => { CS_SYNCED = false; });
+        .catch(() => { })
+        .then(() => { SYNC_INFLIGHT = false; });
 }
+// 수동 재동기화 — 혹시 자동으로 안 되면 버튼으로 강제 실행
+window.resyncConfSpeakers = function () {
+    if (!AdminAuth.requireEdit()) return;
+    if (!POOL_LOADED) { Toast.info('강의 데이터를 불러오는 중입니다. 잠시 후 다시 시도하세요.'); return; }
+    const before = CONF_SPK.length;
+    syncConfSpeakers();
+    setTimeout(() => {
+        const added = CONF_SPK.length - before;
+        Toast.success(added > 0 ? `강의에서 연자 ${added}명을 불러왔습니다.` : '새로 불러올 연자가 없습니다. (이미 모두 연동됨)');
+    }, 600);
+};
 
 /* ---------- 강의 수정 마감(락) — 연자 입력 링크 제출/수정 잠금 ---------- */
 let SUBMIT_LOCKED = false;
