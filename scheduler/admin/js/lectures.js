@@ -1057,17 +1057,24 @@ window.commitPaste = async function () {
             else { const pid = uuid(); partnerUpdates[pid] = { nameKo: it.company, nameEn: '', products: [], order: pOrder++, createdAt: firebase.database.ServerValue.TIMESTAMP }; resolve[it.company] = { id: pid, nameKo: it.company, nameEn: '' }; }
         });
         if (Object.keys(partnerUpdates).length) await database.ref('/adminPartners').update(partnerUpdates);
-        // 연자 이름 → 기존 연자 매칭(호칭 제거)
+        // 연자 이름 → 기존 연자 매칭(호칭 제거), 없으면 마스터 연자 신규 생성 → 항상 id 부여(강의 관리↔연자 목록 연동)
         const normN = s => String(s || '').replace(/\s|원장님|교수님|선생님|원장|교수|선생|님/g, '').toLowerCase();
         const matchSpk = name => { const n = normN(name); if (!n) return null; return (Masters.speakers || []).find(s => normN(s.nameKo) === n || normN(s.nameEn) === n) || null; };
+        const spkUpdates = {}, spkResolve = {};
+        let sOrder = (Masters.speakers || []).length;
+        chosen.forEach(it => {
+            if (!it.speaker || spkResolve[it.speaker] !== undefined) return;
+            const m = matchSpk(it.speaker);
+            if (m) spkResolve[it.speaker] = { id: m.id, nameKo: m.nameKo || '', nameEn: m.nameEn || '', affiliationKo: m.affiliationKo || '', affiliationEn: m.affiliationEn || '' };
+            else { const sid = uuid(); spkUpdates[sid] = { nameKo: it.speaker, nameEn: '', affiliationKo: '', affiliationEn: '', order: sOrder++, createdAt: firebase.database.ServerValue.TIMESTAMP }; spkResolve[it.speaker] = { id: sid, nameKo: it.speaker, nameEn: '', affiliationKo: '', affiliationEn: '' }; }
+        });
+        if (Object.keys(spkUpdates).length) await database.ref('/adminSpeakers').update(spkUpdates);
         // 강의풀 생성
         const lecUpdates = {}; let order = POOL.length;
         chosen.forEach(it => {
             const r = it.company ? resolve[it.company] : null;
-            const sp = it.speaker ? matchSpk(it.speaker) : null;
-            const speakers = it.speaker ? [sp
-                ? { id: sp.id, nameKo: sp.nameKo || '', nameEn: sp.nameEn || '', affiliationKo: sp.affiliationKo || '', affiliationEn: sp.affiliationEn || '' }
-                : { id: '', nameKo: it.speaker, nameEn: '', affiliationKo: '', affiliationEn: '' }] : [];
+            const s = it.speaker ? spkResolve[it.speaker] : null;
+            const speakers = s ? [{ id: s.id, nameKo: s.nameKo || '', nameEn: s.nameEn || '', affiliationKo: s.affiliationKo || '', affiliationEn: s.affiliationEn || '' }] : [];
             lecUpdates['lecturePool/' + uuid()] = {
                 titleKo: it.titleKo, titleEn: it.titleEn, memo: '', memoPublic: false,
                 duration: it.duration || 20, categories: [], tags: [], types: [], speakers,
@@ -1093,6 +1100,16 @@ window.commitPaste = async function () {
             };
             lecUpdates['prePartners/' + r.id] = null;   // 신청전 → 참가 전환
             joinCount++;
+        });
+        // 연자를 이 행사 '연자/사회자 관리' 목록(confSpeakers)에도 추가 → 강의 관리와 연동
+        const curCS = (await adminConfRef().child('confSpeakers').once('value')).val() || {};
+        let csOrder = Object.keys(curCS).length;
+        const seenCS = new Set();
+        chosen.forEach(it => {
+            const s = it.speaker ? spkResolve[it.speaker] : null;
+            if (!s || curCS[s.id] || seenCS.has(s.id)) return;
+            seenCS.add(s.id);
+            lecUpdates['confSpeakers/' + s.id] = { role: '연자', order: csOrder++ };
         });
         await adminConfRef().update(lecUpdates);
         logActivity('create', 'lecture', `붙여넣기로 강의 ${chosen.length}건 등록${newCos.length ? ` (신규 참여사 ${newCos.length})` : ''}${joinCount ? ` · 참가 ${joinCount}곳` : ''}`, { confId: CONF_ID, confTitle });

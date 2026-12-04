@@ -29,6 +29,11 @@
             <div class="main-body">
                 <a href="index.html" style="font-size:0.85rem;color:var(--primary);text-decoration:none">‹ 행사 목록으로</a>
 
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
+                    <span style="font-size:0.85rem;color:var(--text-dim)">행사 선택</span>
+                    <select id="csConfSelect" onchange="changeCsConf(this.value)" style="padding:8px 11px;border:1px solid var(--border);border-radius:8px;font-size:0.88rem;max-width:300px"></select>
+                </div>
+
                 <div class="info-banner" style="margin-top:12px">
                     <div class="info-ico">i</div>
                     <div class="info-title">이 행사에 참여하는 연자/사회자 목록. 검색 가능, 없으면 새로 등록 가능.</div>
