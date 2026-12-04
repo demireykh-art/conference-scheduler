@@ -1218,4 +1218,28 @@ window.doMoveLecture = async function (mode) {
 window.toggleDupFilter = function () { LEC_DUP_ONLY = !LEC_DUP_ONLY; if (LEC_DUP_ONLY) LEC_UNPLACED_ONLY = false; renderPool(); };
 window.toggleUnplacedFilter = function () { LEC_UNPLACED_ONLY = !LEC_UNPLACED_ONLY; if (LEC_UNPLACED_ONLY) LEC_DUP_ONLY = false; renderPool(); };
 
+/* ---------- 딥링크: 참여사 관리 '➕ 강의'에서 넘어오면 강의 등록 폼 자동 열기 ----------
+   lectures.html?id=<confId>&newLecture=1&partner=<partnerId>
+   → 실제 강의 등록 폼을 그대로 열고, 해당 파트너사를 미리 선택해 둔다.          */
+(function () {
+    const sp = new URLSearchParams(location.search);
+    if (sp.get('newLecture') !== '1') return;
+    const AUTO_PARTNER = sp.get('partner') || '';
+    let done = false, mastersLoaded = false;
+    function tryOpen() {
+        if (done) return;
+        if (!mastersLoaded) return;                 // 파트너 조회 위해 마스터 로드 대기
+        if (!(window.AdminAuth && AdminAuth.user)) return;   // 편집 권한 로그인 대기
+        done = true;
+        openLectureModal();
+        const p = AUTO_PARTNER ? Masters.partner(AUTO_PARTNER) : null;
+        if (p) setPartner(p);
+        else if (AUTO_PARTNER) Toast.info('선택한 참여사를 찾지 못해 파트너사는 직접 선택해 주세요.');
+        // URL 정리 — 새로고침 시 모달이 다시 열리지 않도록
+        try { const u = new URL(location); u.searchParams.delete('newLecture'); u.searchParams.delete('partner'); history.replaceState(null, '', u); } catch (e) { }
+    }
+    document.addEventListener('masters-change', () => { mastersLoaded = true; tryOpen(); });
+    if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(tryOpen); else document.addEventListener('DOMContentLoaded', tryOpen);
+})();
+
 // 배경 클릭으로는 닫지 않음 — 닫기/취소 버튼으로만 닫힘 (입력 보호)
