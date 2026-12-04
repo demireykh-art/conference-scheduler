@@ -219,10 +219,41 @@ window.approveTrip = async function (id) {
                 if (pl && priorIds.includes(pl.lectureId)) updates[`rooms/${rid}/sessions/${sid}/lectures/${plid}`] = null;
             })));
     }
+    // ★ 중복 방지 안전장치 — 이 제출의 강의와 '같은 제목·같은 연자'의 강의가 이미 강의풀에 있으면
+    //   (이 제출이 과거에 만든 것[priorIds] 제외) 손으로 따로 넣은 중복일 수 있으므로 경고하고 건너뛴다.
+    const poolNow = (await database.ref(base + '/lecturePool').once('value')).val() || {};
+    const priorSet = new Set(priorIds);
+    const _normT = v => String(v == null ? '' : v).toLowerCase().replace(/[\s\-:·.,()[\]]/g, '');
+    const _spkMatch = (lec) => (Array.isArray(lec.speakers) ? lec.speakers : []).some(sp =>
+        (sp.id && sp.id === s.speakerId)
+        || (s.nameKo && sp.nameKo && sp.nameKo.trim() === s.nameKo.trim())
+        || (s.nameEn && sp.nameEn && sp.nameEn.trim().toLowerCase() === s.nameEn.trim().toLowerCase()));
+    const findDup = (title) => {
+        const nt = _normT(title); if (nt.length < 4) return null;
+        for (const [lid, lec] of Object.entries(poolNow)) {
+            if (!lec || priorSet.has(lid)) continue;
+            if (!_spkMatch(lec)) continue;
+            const et = _normT(lec.titleKo || lec.titleEn || '');
+            if (et && (et === nt || (et.length >= 6 && nt.length >= 6 && (et.includes(nt) || nt.includes(et))))) return { lid, lec };
+        }
+        return null;
+    };
+    const dupInfo = lecList.map(l => ({ l, dup: findDup(l.title || l.type || '') }));
+    const dups = dupInfo.filter(x => x.dup);
+    let createList = lecList;
+    if (dups.length) {
+        const names = dups.map(x => '· ' + (x.l.title || x.l.type || '(제목 미정)')).join('\n');
+        const keepN = lecList.length - dups.length;
+        const okDup = await confirmDialog(
+            `이미 등록된 것으로 보이는 강의 ${dups.length}건이 있습니다(같은 제목·연자):\n${names}\n\n중복을 건너뛰고 ${keepN}건만 새로 반영할까요?\n연자 연결·승인 처리는 그대로 진행됩니다. (중복을 또 만들고 싶으면 승인 후 강의 관리에서 직접 추가하세요.)\n'취소'하면 아무것도 반영하지 않습니다.`,
+            { okText: dups.length === lecList.length ? '중복이니 승인만(강의 생성 안 함)' : `중복 제외하고 ${keepN}건 반영`, cancelText: '취소' });
+        if (!okDup) return;
+        createList = dupInfo.filter(x => !x.dup).map(x => x.l);
+    }
     // 강의풀 생성 (제목 없으면 종류를 제목 대신 사용, 종류→카테고리, 스폰서→파트너명, 초록 URL 보관)
     const spk = { id: s.speakerId, nameKo: s.nameKo || '', nameEn: s.nameEn || '', affiliationKo: '', affiliationEn: s.affiliationEn || '' };
     const newLids = [];
-    lecList.forEach((l, i) => {
+    createList.forEach((l, i) => {
         const lid = database.ref(base + '/lecturePool').push().key;
         newLids.push(lid);
         updates['lecturePool/' + lid] = {
@@ -255,8 +286,10 @@ window.approveTrip = async function (id) {
             }
         }
         logActivity('update', 'speaker', board ? `이사회 앱 강의 제출 "${s.nameKo || s.nameEn}" 승인·반영` : `해외 연자 "${s.nameEn || s.nameKo}" 일정·강의 제출 승인·반영`, { confId: s.confId, confTitle: CONF_TITLES[s.confId] || '', entityId: s.speakerId });
-        if (tripWarn) Toast.error('강의 ' + lecList.length + '건·연자는 등록됐습니다.' + tripWarn);
-        else Toast.success('승인·반영 완료. 강의풀/연자/여행일정에 저장되었습니다.');
+        const skipped = lecList.length - createList.length;
+        const madeTxt = `강의 ${newLids.length}건 생성${skipped ? ` · 중복 ${skipped}건 건너뜀` : ''}`;
+        if (tripWarn) Toast.error(madeTxt + '·연자는 등록됐습니다.' + tripWarn);
+        else Toast.success(`승인·반영 완료. ${madeTxt} · 연자 연결 완료.`);
     } catch (e) { Toast.error('반영 실패: ' + (e.message || e)); }
 };
 
