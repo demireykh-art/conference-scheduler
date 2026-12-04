@@ -204,7 +204,13 @@ window.approveTrip = async function (id) {
     if (!curCS) updates['confSpeakers/' + s.speakerId] = { role: '연자', order: 999 };
     // 재승인(연자가 수정 후 다시 제출) 대비 — 이 제출이 이전에 만든 강의(lectureIds)가 있으면 먼저 제거해 중복 생성을 막는다.
     //  (시간표에 배치된 사본도 함께 제거 → "다시 제출하면 최신 내용으로 교체" 의미. 배치는 다시 해야 함)
-    const priorIds = Array.isArray(s.lectureIds) ? s.lectureIds.filter(Boolean) : [];
+    // ★ 연자가 링크로 다시 제출하면 .set() 으로 제출 레코드가 통째로 덮어써져 lectureIds 가 지워진다.
+    //   그래서 승인 때 만든 강의 id 를 '사무국 전용' 영속 인덱스(/tripApprovals/<conf>__<speaker>)에도 저장해 두고,
+    //   재승인 시 그 인덱스를 우선 사용해 이전 강의를 확실히 제거한다(= 강의 중복 방지).
+    const APPROVAL_KEY = s.confId + '__' + s.speakerId;
+    let durableIds = [];
+    try { const d = (await database.ref('/tripApprovals/' + APPROVAL_KEY).once('value')).val(); if (d && Array.isArray(d.lectureIds)) durableIds = d.lectureIds; } catch (e) { }
+    const priorIds = (durableIds.length ? durableIds : (Array.isArray(s.lectureIds) ? s.lectureIds : [])).filter(Boolean);
     if (priorIds.length) {
         priorIds.forEach(lid => { updates['lecturePool/' + lid] = null; });
         const rooms = (await database.ref(base + '/rooms').once('value')).val() || {};
@@ -231,8 +237,10 @@ window.approveTrip = async function (id) {
     try {
         // ① 핵심: 강의풀·연자 등록을 먼저 반영 — 여행일정(비공개 칸) 저장이 막혀도 강의는 반드시 등록되게 한다
         await database.ref(base).update(updates);
-        // 재승인 시 교체가 가능하도록 이번에 만든 강의 id 들을 제출 기록에 남긴다
+        // 재승인 시 교체가 가능하도록 이번에 만든 강의 id 들을 제출 기록 + 영속 인덱스에 남긴다
+        //  (제출 레코드의 lectureIds 는 연자 재제출 시 지워질 수 있으므로, /tripApprovals 가 진짜 기준)
         await TI_REF.child(id).update({ status: 'approved', lectureIds: newLids });
+        await database.ref('/tripApprovals/' + APPROVAL_KEY).set({ lectureIds: newLids, updatedAt: firebase.database.ServerValue.TIMESTAMP }).catch(() => { });
         // ② 여행 일정(+항공권·CV·연락처) → 비공개 칸. 실패해도 강의 등록은 유지하고 경고만 띄운다
         let tripWarn = '';
         if (trip) {
