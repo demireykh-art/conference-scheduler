@@ -1842,3 +1842,8 @@ body.embed-mode .admin-layout { display: none !important; }
 /* ---------- 열람 로그인 게이트: 승인 전/비로그인 시 본문 데이터 숨김 ---------- */
 html.view-pending .main-body { visibility: hidden; }
 body.view-blocked .main-body { display: none !important; }
+
+/* ---------- 연자명이 음절 단위로 잘려 줄바꿈되지 않도록 ---------- */
+.spk-name { white-space: nowrap; }                     /* 이름 하나는 통째로 — 여러 명은 쉼표 뒤에서만 줄바꿈 */
+.pool-table td[data-label="연자"] { word-break: keep-all; }
+.gl-spk, .gl-comp, .gl-prod { word-break: keep-all; }  /* 등급별 구성표 연자·업체·제품도 동일 */
