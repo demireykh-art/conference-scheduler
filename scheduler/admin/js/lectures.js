@@ -330,7 +330,7 @@ function renderPool() {
         const tags = (l.tags || []).map(t => `<span class="chip tag">${escapeHtml(t)}</span>`).join('');
         const types = (l.types || []).map(t => `<span class="chip type">${escapeHtml(t)}</span>`).join('');
         const memoHtml = l.memo ? `<div class="lec-memo" title="메모">📝 ${escapeHtml(l.memo)}</div>` : '';
-        const spk = (l.speakers || []).map(s => escapeHtml(s.nameKo || s.nameEn)).join(', ') || '<span class="dim">-</span>';
+        const spk = (l.speakers || []).map(s => `<span class="spk-name">${escapeHtml(s.nameKo || s.nameEn)}</span>`).join(', ') || '<span class="dim">-</span>';
         const pp = [l.partnerKo, l.productKo].filter(Boolean).map(escapeHtml).join(' · ') || '<span class="dim">-</span>';
         const spots = placedMap[l.id] || [];
         const isDup = spots.length >= 2;
