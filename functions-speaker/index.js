@@ -156,6 +156,28 @@ exports.boardReview = onCall({ region: 'asia-northeast3', timeoutSeconds: 60 }, 
   const log = (summary, extra) => db.ref('/adminActivityLog').push(Object.assign({ ts: now, uid: 'board:' + u.uid, userName: who, action: 'update', entity: 'lecture', summary }, extra || {}));
   const titleOf = async cid => (await db.ref(`/adminConferences/${cid}/title`).once('value')).val() || '';
 
+  // 이사회 앱 관리자·사무국 → 스케줄러 편집자 자동 승인 (같은 구글 계정으로 스케줄러에 로그인할 때)
+  if (d.action === 'grantEditor') {
+    const email = String(u.email || '').trim().toLowerCase();
+    if (!email) throw new HttpsError('failed-precondition', '이사회 앱 계정 이메일이 없습니다.');
+    const us = (await db.ref('/users').orderByChild('email').equalTo(email).once('value')).val() || {};
+    const found = Object.entries(us);
+    if (found.some(([, v]) => v && (v.role === 'admin' || v.role === 'editor'))) return { status: 'already' };
+    const pend = found.filter(([, v]) => v && v.role === 'pending');
+    if (pend.length) {
+      await Promise.all(pend.map(([uid]) => db.ref(`/users/${uid}/role`).set('editor')));
+      await log(`이사회 앱 ${u.tier === '사무국' ? '사무국' : '관리자'} 편집자 자동 승인: ${email}`, { entity: 'user' });
+      return { status: 'approved' };
+    }
+    const key = email.replace(/[.#$/\[\]]/g, ',');
+    const cur = (await db.ref('/preApproved/' + key).once('value')).val();
+    if (!cur || (cur.role !== 'admin' && cur.role !== 'editor')) {
+      await db.ref('/preApproved/' + key).set({ role: 'editor', email, by: 'asls-board', at: now });
+      await log(`이사회 앱 ${u.tier === '사무국' ? '사무국' : '관리자'} 편집자 사전 승인: ${email}`, { entity: 'user' });
+    }
+    return { status: 'preapproved' };
+  }
+
   if (d.action === 'list') {
     const subs = (await db.ref('/tripSubmissions').orderByChild('submittedAt').limitToLast(300).once('value')).val() || {};
     const pending = Object.entries(subs).filter(([, v]) => v && v.status !== 'approved' && v.status !== 'rejected')
