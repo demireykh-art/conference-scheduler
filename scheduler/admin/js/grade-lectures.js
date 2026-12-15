@@ -248,8 +248,9 @@ function renderGrade() {
     let totalCompanies = 0, totalLectures = 0;
     let html = `<div class="card table-card gl-table-wrap"><table class="data-table gl-table"><thead><tr>
         <th style="width:36px">#</th><th style="width:150px">업체명</th><th style="width:160px">제품명</th>
-        <th style="width:110px">강의</th><th style="width:130px">연자</th>
+        <th style="width:110px">강의</th>
         <th style="width:150px">배정 (날짜·룸·시간)</th>
+        <th style="width:130px">연자</th>
         <th>강의제목 (국문)</th><th>강의제목 (영문)</th></tr></thead><tbody>`;
     order.forEach((k, gi) => {
         const comps = groups.get(k);
@@ -272,8 +273,8 @@ function renderGrade() {
                     ${firstCell}
                     <td class="gl-prod">${escapeHtml(glProduct(l))}</td>
                     <td class="gl-slot">${escapeHtml(r.slot)}</td>
-                    <td class="gl-spk">${escapeHtml(glSpeaker(l))}</td>
                     <td class="gl-place-cell">${l ? glPlaceHtml(l.id) : ''}</td>
+                    <td class="gl-spk">${escapeHtml(glSpeaker(l))}</td>
                     <td>${titleKoCell}</td>
                     <td class="en gl-titleen">${escapeHtml((l && l.titleEn) || '').replace(/\n/g, '<br>')}</td>
                 </tr>`;
@@ -332,7 +333,7 @@ window.exportGradeLectures = function () {
     order.forEach(k => {
         const comps = groups.get(k);
         aoa.push([k === '__none__' ? '(등급 미지정)' : k]);
-        aoa.push(['#', '업체명', '제품명', '강의', '연자', '배정(날짜·룸·시간)', '강의제목(국문)', '강의제목(영문)']);
+        aoa.push(['#', '업체명', '제품명', '강의', '배정(날짜·룸·시간)', '연자', '강의제목(국문)', '강의제목(영문)']);
         comps.forEach((pid, ci) => {
             const nm = glPartnerName(pid);
             const rows = glCompanyRows(pid, k);
@@ -343,8 +344,8 @@ window.exportGradeLectures = function () {
                     ri === 0 ? (nm.ko || '') : '',
                     glProduct(l),
                     r.slot,
-                    glSpeaker(l),
                     l ? glPlaceText(l.id) : '',
+                    glSpeaker(l),
                     (l && l.titleKo) || '',
                     (l && l.titleEn) || ''
                 ]);
@@ -353,7 +354,7 @@ window.exportGradeLectures = function () {
         aoa.push([]);
     });
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 4 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 52 }, { wch: 52 }];
+    ws['!cols'] = [{ wch: 4 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 52 }, { wch: 52 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '등급별 강의');
     const safe = (GL_CONF_NAME || '행사').replace(/[\\/:*?"<>|]/g, '');
