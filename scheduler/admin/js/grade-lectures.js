@@ -15,6 +15,8 @@ let GL_BOOTH = { columns: [], grades: [], cells: {} };
 let GL_BOOTH_TEMPLATE = null;
 let GL_PARTNER_MAP = {};   // confPartners
 let GL_POOL = [];          // lecturePool
+let GL_ROOMS = {};         // rooms (시간표 배치)
+let GL_PLACE = {};         // lectureId -> [{date, room, start, end}] (배정 위치)
 
 document.getElementById('sidebarMount').innerHTML = renderSidebar('gradelectures');
 Masters.init();
@@ -75,11 +77,11 @@ window.changeGlConf = function (id) {
     subscribeGlConf();
 };
 
-let _glPartnerSub = null, _glBoothSub = null, _glPoolSub = null, _glTitleSub = null;
+let _glPartnerSub = null, _glBoothSub = null, _glPoolSub = null, _glTitleSub = null, _glRoomsSub = null;
 function subscribeGlConf() {
-    [_glPartnerSub, _glBoothSub, _glPoolSub, _glTitleSub].forEach(r => { if (r) r.off(); });
-    _glPartnerSub = _glBoothSub = _glPoolSub = _glTitleSub = null;
-    if (!GL_CONF_ID) { GL_PARTNER_MAP = {}; GL_POOL = []; GL_CONF_NAME = ''; renderGrade(); return; }
+    [_glPartnerSub, _glBoothSub, _glPoolSub, _glTitleSub, _glRoomsSub].forEach(r => { if (r) r.off(); });
+    _glPartnerSub = _glBoothSub = _glPoolSub = _glTitleSub = _glRoomsSub = null;
+    if (!GL_CONF_ID) { GL_PARTNER_MAP = {}; GL_POOL = []; GL_ROOMS = {}; GL_PLACE = {}; GL_CONF_NAME = ''; renderGrade(); return; }
     const base = database.ref('/adminConferences/' + GL_CONF_ID);
     _glTitleSub = base.child('title');
     _glTitleSub.on('value', s => { GL_CONF_NAME = s.val() || ''; renderGrade(); });
@@ -89,6 +91,49 @@ function subscribeGlConf() {
     _glPartnerSub.on('value', s => { GL_PARTNER_MAP = s.val() || {}; renderGrade(); });
     _glPoolSub = base.child('lecturePool');
     _glPoolSub.on('value', s => { GL_POOL = toOrderedArray(s.val()); renderGrade(); });
+    _glRoomsSub = base.child('rooms');
+    _glRoomsSub.on('value', s => { GL_ROOMS = s.val() || {}; buildPlaceMap(); renderGrade(); });
+}
+
+/* ---------- 시간표 배치 위치 맵 (lectureId -> [{date,room,start,end}]) ---------- */
+const GL_DOW = ['일', '월', '화', '수', '목', '금', '토'];
+function glDateShort(d) {
+    if (!d) return '';
+    const dt = new Date(d + 'T00:00:00');
+    if (isNaN(dt.getTime())) return d;
+    return `${dt.getMonth() + 1}/${dt.getDate()}(${GL_DOW[dt.getDay()]})`;
+}
+function buildPlaceMap() {
+    GL_PLACE = {};
+    try {
+        toOrderedArray(GL_ROOMS).forEach(room => {
+            (computeRoom(room) || []).forEach(sess => {
+                (sess.lectures || []).forEach(lec => {
+                    if (!lec || lec.isBreak || !lec.lectureId) return;
+                    (GL_PLACE[lec.lectureId] = GL_PLACE[lec.lectureId] || []).push({
+                        date: room.date || '', room: room.name || '룸', start: lec._start, end: lec._end
+                    });
+                });
+            });
+        });
+    } catch (e) { GL_PLACE = {}; }
+}
+// 배정 표시 텍스트(HTML). 미배정이면 '미배정'.
+function glPlaceHtml(lectureId) {
+    const arr = lectureId ? GL_PLACE[lectureId] : null;
+    if (!arr || !arr.length) return '<span class="gl-unassigned">미배정</span>';
+    return arr.map(p => {
+        const t = (p.start != null) ? `${formatTime(p.start)}–${formatTime(p.end)}` : '';
+        return `<span class="gl-place">${escapeHtml(glDateShort(p.date))}${p.date ? ' · ' : ''}${escapeHtml(p.room)}${t ? ' · ' + t : ''}</span>`;
+    }).join('<br>');
+}
+function glPlaceText(lectureId) {
+    const arr = lectureId ? GL_PLACE[lectureId] : null;
+    if (!arr || !arr.length) return '미배정';
+    return arr.map(p => {
+        const t = (p.start != null) ? `${formatTime(p.start)}-${formatTime(p.end)}` : '';
+        return `${glDateShort(p.date)}${p.date ? ' ' : ''}${p.room}${t ? ' ' + t : ''}`.trim();
+    }).join(' / ');
 }
 
 /* ---------- 집계 helpers ---------- */
@@ -204,10 +249,11 @@ function renderGrade() {
     let html = `<div class="card table-card gl-table-wrap"><table class="data-table gl-table"><thead><tr>
         <th style="width:36px">#</th><th style="width:150px">업체명</th><th style="width:160px">제품명</th>
         <th style="width:110px">강의</th><th style="width:130px">연자</th>
+        <th style="width:150px">배정 (날짜·룸·시간)</th>
         <th>강의제목 (국문)</th><th>강의제목 (영문)</th></tr></thead><tbody>`;
     order.forEach((k, gi) => {
         const comps = groups.get(k);
-        html += `<tr class="gl-grade-row"><td colspan="7">${glGradeEmoji(k, gi)} ${escapeHtml(gradeName(k))} <span class="dim" style="font-weight:400">· ${comps.length}개사</span></td></tr>`;
+        html += `<tr class="gl-grade-row"><td colspan="8">${glGradeEmoji(k, gi)} ${escapeHtml(gradeName(k))} <span class="dim" style="font-weight:400">· ${comps.length}개사</span></td></tr>`;
         comps.forEach((pid, ci) => {
             totalCompanies++;
             const nm = glPartnerName(pid);
@@ -227,6 +273,7 @@ function renderGrade() {
                     <td class="gl-prod">${escapeHtml(glProduct(l))}</td>
                     <td class="gl-slot">${escapeHtml(r.slot)}</td>
                     <td class="gl-spk">${escapeHtml(glSpeaker(l))}</td>
+                    <td class="gl-place-cell">${l ? glPlaceHtml(l.id) : ''}</td>
                     <td>${titleKoCell}</td>
                     <td class="en gl-titleen">${escapeHtml((l && l.titleEn) || '').replace(/\n/g, '<br>')}</td>
                 </tr>`;
@@ -285,7 +332,7 @@ window.exportGradeLectures = function () {
     order.forEach(k => {
         const comps = groups.get(k);
         aoa.push([k === '__none__' ? '(등급 미지정)' : k]);
-        aoa.push(['#', '업체명', '제품명', '강의', '연자', '강의제목(국문)', '강의제목(영문)']);
+        aoa.push(['#', '업체명', '제품명', '강의', '연자', '배정(날짜·룸·시간)', '강의제목(국문)', '강의제목(영문)']);
         comps.forEach((pid, ci) => {
             const nm = glPartnerName(pid);
             const rows = glCompanyRows(pid, k);
@@ -297,6 +344,7 @@ window.exportGradeLectures = function () {
                     glProduct(l),
                     r.slot,
                     glSpeaker(l),
+                    l ? glPlaceText(l.id) : '',
                     (l && l.titleKo) || '',
                     (l && l.titleEn) || ''
                 ]);
@@ -305,7 +353,7 @@ window.exportGradeLectures = function () {
         aoa.push([]);
     });
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 4 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 52 }, { wch: 52 }];
+    ws['!cols'] = [{ wch: 4 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 52 }, { wch: 52 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '등급별 강의');
     const safe = (GL_CONF_NAME || '행사').replace(/[\\/:*?"<>|]/g, '');
