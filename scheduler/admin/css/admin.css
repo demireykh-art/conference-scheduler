@@ -1820,7 +1820,10 @@ body.embed-mode .admin-layout { display: none !important; }
 
 /* ---------- 등급별 강의 구성표 ---------- */
 .gl-table-wrap { overflow-x: auto; padding: 0; }
-.gl-table { min-width: 960px; }
+.gl-table { min-width: 1120px; }
+.gl-place-cell { font-size: 0.8rem; }
+.gl-place { white-space: nowrap; color: var(--text); }
+.gl-unassigned { color: #b08900; font-weight: 700; font-size: 0.8rem; }
 .gl-table th, .gl-table td { vertical-align: top; }
 .gl-grade-row td { background: var(--primary, #2f6fe4); color: #fff; font-weight: 800; font-size: 0.95rem; padding: 9px 12px; position: sticky; left: 0; }
 .gl-num { text-align: center; color: var(--text-dim); font-weight: 700; }
