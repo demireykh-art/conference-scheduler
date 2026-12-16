@@ -1850,3 +1850,9 @@ body.view-blocked .main-body { display: none !important; }
 .spk-name { white-space: nowrap; }                     /* 이름 하나는 통째로 — 여러 명은 쉼표 뒤에서만 줄바꿈 */
 .pool-table td[data-label="연자"] { word-break: keep-all; }
 .gl-spk, .gl-comp, .gl-prod { word-break: keep-all; }  /* 등급별 구성표 연자·업체·제품도 동일 */
+
+/* ---------- '강의 없음(불참)' 표시 ---------- */
+.badge-nolec { display: inline-block; background: #ececec; color: #666; border-radius: 6px; padding: 2px 8px; font-size: 0.8rem; font-weight: 700; }
+.nolec-toggle { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 0.75rem; color: var(--text-dim); cursor: pointer; user-select: none; }
+.nolec-toggle input { margin: 0; }
+.gl-nolec { color: #888; font-weight: 700; font-size: 0.82rem; }

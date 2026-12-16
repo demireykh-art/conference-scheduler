@@ -275,6 +275,16 @@ window.setPartnerGrade = function (id, grade) {
         .catch(e => Toast.error('등급 저장 실패: ' + e.message));
 };
 
+// 이 행사 '강의 없음(불참)' 토글 — 배정 강의를 면제한다(구성표/스폰서 점검이 미달로 안 잡음)
+window.toggleNoLecture = function (id, on) {
+    if (!AdminAuth.requireEdit()) { renderPartners(); return; }
+    if (!PLACED_CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); renderPartners(); return; }
+    const p = PARTNERS.find(x => x.id === id);
+    database.ref('/adminConferences/' + PLACED_CONF_ID + '/confPartners/' + id + '/noLecture').set(on ? true : null)
+        .then(() => logActivity('update', 'partner', `참여사 "${p ? p.nameKo : ''}" ${on ? '강의 없음(불참) 지정' : '강의 없음 해제'}`, { confId: PLACED_CONF_ID, confTitle: PLACED_CONF_NAME, entityId: id }))
+        .catch(e => Toast.error('저장 실패: ' + e.message));
+};
+
 // 이 행사 부스 수 저장 (confPartners/<id>/booth)
 window.setPartnerBooth = function (id, val) {
     if (!AdminAuth.requireEdit()) { renderPartners(); return; }
@@ -419,6 +429,7 @@ function renderPartners() {
         const joined = CONF_PARTNERS.has(p.id);
         const isPre = PRE_PARTNERS.has(p.id);
         const grade = confGradeOf(p);
+        const noLec = joined && !!(CONF_PARTNER_MAP[p.id] && CONF_PARTNER_MAP[p.id].noLecture);
         const contacts = contactsOf(p.id);
         const contactCell = hasConf
             ? `<button class="btn btn-sm" onclick="openContactModal('${p.id}')">👤 ${contacts.length ? contacts.length + '명' : '추가'}</button>${contacts.length ? `<div class="dim" style="font-size:0.75rem;margin-top:3px">${escapeHtml(contacts.map(c => c.name || c.phone || c.email).filter(Boolean).join(', '))}</div>` : ''}`
@@ -448,7 +459,12 @@ function renderPartners() {
             <td><span class="count-pill">${prods.length}</span> <span style="color:var(--text-dim);font-size:0.82rem">${prodText}</span></td>
             <td>${gradeCell}</td>
             <td>${contactCell}</td>
-            <td>${joined ? (tags || '<span class="dim">-</span>') : '<span class="dim">-</span>'}</td>
+            <td>${joined
+                ? (noLec
+                    ? `<span class="badge-nolec">🚫 강의 없음(불참)</span>`
+                    : (tags || '<span class="dim">-</span>'))
+                + `<label class="nolec-toggle" title="이 회사가 강의를 하지 않으면 체크 — 배정 강의를 면제합니다(구성표·스폰서 점검 반영)"><input type="checkbox" ${noLec ? 'checked' : ''} onchange="toggleNoLecture('${p.id}', this.checked)"> 강의 없음</label>`
+                : '<span class="dim">-</span>'}</td>
             <td>
                 <div class="row-actions">
                     ${hasConf ? `<button class="btn btn-sm btn-primary" title="이 회사 강의를 이 행사에 바로 등록 (강의 관리 등록 폼이 이 회사가 선택된 채 열립니다)" onclick="addLectureForPartner('${p.id}')">➕ 강의</button>` : ''}

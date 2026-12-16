@@ -212,12 +212,14 @@ function glCompanyRows(pid, gradeKey) {
     const grade = gradeKey === '__none__' ? '' : gradeKey;
     const cols = GL_BOOTH.columns;
     const cp = GL_PARTNER_MAP[pid] || {};
+    const noLecture = !!cp.noLecture;   // '강의 없음(불참)' — 배정 슬롯 면제
     const paid = (cp.paidLectures && typeof cp.paidLectures === 'object') ? cp.paidLectures : {};
     const mine = GL_POOL.filter(l => l.partnerId === pid);
     const used = new Set();
     const rows = [];
     cols.forEach(C => {
-        const ent = glNumeric((GL_BOOTH.cells[grade] || {})[C]) + (parseInt(paid[C], 10) || 0);
+        // 불참이면 예약 슬롯은 안 만든다(ent=0). 단, 실제 등록된 강의는 그대로 표시.
+        const ent = noLecture ? 0 : (glNumeric((GL_BOOTH.cells[grade] || {})[C]) + (parseInt(paid[C], 10) || 0));
         const lecs = mine.filter(l => Array.isArray(l.types) && l.types.includes(C)).sort((a, b) => (a.order || 0) - (b.order || 0));
         lecs.forEach(l => used.add(l.id));
         const n = Math.max(ent, lecs.length);
@@ -225,7 +227,7 @@ function glCompanyRows(pid, gradeKey) {
     });
     // 미분류: 열(강의종류)에 안 들어간 강의 → 누락되지 않게 '기타'로
     mine.filter(l => !used.has(l.id)).forEach(l => rows.push({ slot: '기타', type: '', lec: l }));
-    if (!rows.length) rows.push({ slot: '', type: '', lec: null });   // 등급만 있고 강의/혜택 없는 회사도 한 줄 표시
+    if (!rows.length) rows.push({ slot: '', type: '', lec: null, noLec: noLecture });   // 불참(또는 강의·혜택 없음)도 한 줄 표시
     return rows;
 }
 
@@ -268,7 +270,9 @@ function renderGrade() {
                     : '';
                 const titleKoCell = l
                     ? `<div class="gl-title">${escapeHtml(l.titleKo || '').replace(/\n/g, '<br>')}</div>${canEdit ? `<button class="gl-mini" title="이 강의 수정" onclick="glEditLecture('${l.id}')">✏️ 수정</button>` : ''}`
-                    : (canEdit ? `<button class="gl-add" title="이 슬롯에 강의 추가" onclick="glAddLecture('${pid}','${encodeURIComponent(r.type)}')">➕ 강의 추가</button>` : '<span class="dim">—</span>');
+                    : (r.noLec
+                        ? '<span class="gl-nolec">🚫 강의 없음 (불참)</span>'
+                        : (canEdit ? `<button class="gl-add" title="이 슬롯에 강의 추가" onclick="glAddLecture('${pid}','${encodeURIComponent(r.type)}')">➕ 강의 추가</button>` : '<span class="dim">—</span>'));
                 html += `<tr class="${l ? '' : 'gl-empty'}">
                     ${firstCell}
                     <td class="gl-prod">${escapeHtml(glProduct(l))}</td>
