@@ -1856,3 +1856,6 @@ body.view-blocked .main-body { display: none !important; }
 .nolec-toggle { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 0.75rem; color: var(--text-dim); cursor: pointer; user-select: none; }
 .nolec-toggle input { margin: 0; }
 .gl-nolec { color: #888; font-weight: 700; font-size: 0.82rem; }
+
+/* 등급별 구성표 — 삭제된(orphan) 참여사 표시 */
+.gl-orphan { margin-top: 4px; font-size: 0.72rem; color: var(--danger, #d14343); font-weight: 600; }
