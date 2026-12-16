@@ -260,13 +260,15 @@ function renderGrade() {
         comps.forEach((pid, ci) => {
             totalCompanies++;
             const nm = glPartnerName(pid);
+            // orphan = 참가 목록엔 있으나 마스터에 없고 강의도 없는 '삭제된 참여사'(마스터 로드 완료 시에만 판정)
+            const isOrphan = !!(Masters.partners && Masters.partners.length) && !Masters.partner(pid) && !GL_POOL.find(x => x.partnerId === pid);
             const rows = glCompanyRows(pid, k);
             const span = rows.length;
             rows.forEach((r, ri) => {
                 const l = r.lec;
                 if (l) totalLectures++;
                 const firstCell = ri === 0
-                    ? `<td rowspan="${span}" class="gl-num">${ci + 1}</td><td rowspan="${span}" class="gl-comp"><b>${escapeHtml(nm.ko || '')}</b>${nm.en ? `<div class="en dim">${escapeHtml(nm.en)}</div>` : ''}</td>`
+                    ? `<td rowspan="${span}" class="gl-num">${ci + 1}</td><td rowspan="${span}" class="gl-comp"><b>${escapeHtml(nm.ko || '')}</b>${nm.en ? `<div class="en dim">${escapeHtml(nm.en)}</div>` : ''}${isOrphan ? `<div class="gl-orphan">삭제된 참여사${canEdit ? ` <button class="gl-mini" title="이 행사 참가 목록에서 제거(정리)" onclick="glRemoveOrphan('${pid}')">🧹 제거</button>` : ''}</div>` : ''}</td>`
                     : '';
                 const titleKoCell = l
                     ? `<div class="gl-title">${escapeHtml(l.titleKo || '').replace(/\n/g, '<br>')}</div>${canEdit ? `<button class="gl-mini" title="이 강의 수정" onclick="glEditLecture('${l.id}')">✏️ 수정</button>` : ''}`
@@ -289,6 +291,18 @@ function renderGrade() {
     body.innerHTML = html;
     if (sumEl) sumEl.textContent = `${GL_CONF_NAME ? GL_CONF_NAME + ' · ' : ''}${totalCompanies}개사 · 강의 ${totalLectures}건`;
 }
+
+/* ---------- 삭제된(orphan) 참여사 정리 ---------- */
+window.glRemoveOrphan = function (pid) {
+    if (!AdminAuth.requireEdit()) return;
+    if (!GL_CONF_ID) return;
+    confirmDialog('마스터(전체 참여사 리스트)에 없는 \'삭제된 참여사\'입니다.\n이 행사 참가 목록에서 제거(정리)할까요?\n(등록된 강의가 없는 잔여 데이터만 제거됩니다)', { okText: '제거', danger: true }).then(ok => {
+        if (!ok) return;
+        database.ref('/adminConferences/' + GL_CONF_ID + '/confPartners/' + pid).remove()
+            .then(() => { if (window.logActivity) logActivity('update', 'partner', '삭제된 참여사(잔여) 참가 정리', { confId: GL_CONF_ID, confTitle: GL_CONF_NAME, entityId: pid }); Toast.success('참가 목록에서 제거했습니다.'); })
+            .catch(e => Toast.error('제거 실패: ' + (e.message || e)));
+    });
+};
 
 /* ---------- 강의 추가/수정 (강의 관리 폼 임베드) ---------- */
 window.glAddLecture = function (pid, typeEnc) {
