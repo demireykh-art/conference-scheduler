@@ -84,6 +84,8 @@ function paidOf(pid) {
 }
 // 파트너 실제 배정 = 등급 숫자 배정 + 추가 유료강의 신청 (총합·유형별)
 function entitledForPartner(pid) {
+    const cp = confPartners()[pid];
+    if (cp && cp.noLecture) return { total: 0, byType: {}, noLecture: true };   // '강의 없음(불참)' → 배정 면제
     const base = entitledOf(gradeOf(pid));
     const byType = { ...base.byType };
     let total = base.total;
@@ -211,7 +213,7 @@ function renderPartnerCard(p, placements) {
             </div>
             <div class="rc-stat">
                 배정 <b>${p.ent.total}</b> · 등록 <b class="${p.registered < p.ent.total ? 'txt-danger' : ''}">${p.registered}</b> · 배치 <b>${p.placedCount}</b>
-                ${isShort ? `<span class="rc-warn">⚠️ 부족 ${p.short}</span>` : (p.ent.total > 0 ? '<span class="rc-ok">✔ 충족</span>' : '')}
+                ${p.ent.noLecture ? '<span class="rc-ok" style="background:#ececec;color:#666">🚫 강의 없음(불참)</span>' : (isShort ? `<span class="rc-warn">⚠️ 부족 ${p.short}</span>` : (p.ent.total > 0 ? '<span class="rc-ok">✔ 충족</span>' : ''))}
             </div>
         </div>
         ${contactsOf(p.pid).length ? `<div class="rc-contacts">👤 담당자: ${escapeHtml(contactText(p.pid))}</div>` : ''}
