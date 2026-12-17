@@ -1,5 +1,14 @@
 {
   "rules": {
+    "roundtables": {
+      ".read": false,
+      ".write": false
+    },
+    "roundtableTokens": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": ["e"]
+    },
     "adminSpeakerContacts": {
       ".read": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'editor')",
       ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'editor')"
