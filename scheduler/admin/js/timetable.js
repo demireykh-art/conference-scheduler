@@ -2767,17 +2767,35 @@ function agendaRoomHtml(room) {
     return html;
 }
 
-function agendaDocHtml(rooms, label) {
+const badNameChars = '/:*?"<>|' + String.fromCharCode(92);
+function safeFileName(s) {
+    return Array.from(String(s || '학술대회')).map(ch => badNameChars.indexOf(ch) >= 0 ? '_' : ch).join('').trim() || '학술대회';
+}
+function escJsStr(v) {
+    return JSON.stringify(String(v == null ? '' : v)).split('<').join(String.fromCharCode(92) + 'u003c');
+}
+
+function agendaDocHtml(rooms, label, returnUrl, sameWindow) {
     const confTitle = (CONF && CONF.title) || '';
+    const backUrl = String(returnUrl || '/conference-scheduler/scheduler/admin/timetable.html');
+    const backUrlJson = escJsStr(backUrl);
+    const pdfNameJson = escJsStr(safeFileName(confTitle) + '_' + safeFileName(label) + '.pdf');
     const body = rooms.map((r, i) => `<div class="page"${i < rooms.length - 1 ? ' style="page-break-after:always"' : ''}>${agendaRoomHtml(r)}</div>`).join('');
-    return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>${pdfEsc(confTitle)} — ${pdfEsc(label)}</title>
+    return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${pdfEsc(confTitle)} — ${pdfEsc(label)}</title>
 <style>
   @page { size: A4 portrait; margin: 12mm 10mm; }
   * { box-sizing: border-box; }
   body { font-family: 'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR','Noto Sans JP',sans-serif; color: #1a1a1a; margin: 0; }
-  .toolbar { position: sticky; top: 0; background: #f5f6f8; padding: 10px 14px; border-bottom: 1px solid #ddd; display: flex; gap: 10px; align-items: center; }
+  .toolbar { position: sticky; top: 0; z-index: 10; background: #f5f6f8; padding: 10px 14px; border-bottom: 1px solid #ddd; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .toolbar button { padding: 8px 16px; border: none; border-radius: 8px; background: #2f6fed; color: #fff; font-size: 0.9rem; font-weight: 700; cursor: pointer; }
+  .toolbar button.back-btn { background: #fff; color: #1f3864; border: 1.5px solid #1f3864; }
   .toolbar .hint { font-size: 0.82rem; color: #555; }
+  body.has-pdf-bar { padding-bottom: 112px; }
+  .pdf-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #1f3864; color: #fff; padding: 10px 14px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; box-shadow: 0 -2px 10px rgba(0,0,0,.25); }
+  .pdf-bar .msg { flex: 1 1 100%; text-align: center; font-size: 0.85rem; }
+  .pdf-bar button { padding: 11px 18px; border: none; border-radius: 8px; font-weight: 700; font-size: 0.95rem; cursor: pointer; }
+  .pdf-bar button.share { background: #2f6fed; color: #fff; }
+  .pdf-bar button.dl { background: #fff; color: #1f3864; }
   .page { padding: 6px 0 18px; }
   table.agenda { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; }
   .agenda col.c-time { width: 15%; } .agenda col.c-title { width: 52%; } .agenda col.c-spk { width: 17%; } .agenda col.c-mod { width: 16%; }
@@ -2800,24 +2818,268 @@ function agendaDocHtml(rooms, label) {
   .cat-coffee td { background: #ffe699; }
   .cat-qna td { background: #fff2cc; }
   .cat-registration td { background: #dce6f1; font-style: italic; }
-  @media print { .toolbar { display: none; } .page { padding: 0; } }
+  @media print { .toolbar, .no-print { display: none !important; } .page { padding: 0; } }
 </style></head><body>
-<div class="toolbar"><button onclick="window.print()">🖨️ PDF로 저장 / 인쇄</button><span class="hint">인쇄창이 안 뜨면 이 버튼을 누르고, 대상에서 <b>‘PDF로 저장’</b>을 선택하세요.</span></div>
+<div class="toolbar no-print"><button type="button" class="back-btn no-print" onclick="agendaGoBack()">← 돌아가기</button><button type="button" onclick="agendaPrintOrPdf()">🖨️ PDF로 저장 / 인쇄</button><span class="hint" id="agendaMsg">PC에서는 인쇄창에서 ‘PDF로 저장’을 선택하세요. 모바일에서는 버튼을 누르면 PDF를 만들어 공유·저장할 수 있습니다.</span></div>
+<div id="pdfBar" class="pdf-bar no-print" style="display:none">
+  <div class="msg" id="pdfBarMsg">PDF 준비 완료</div>
+  <button type="button" class="share" id="pdfShareBtn">📤 공유 · 파일에 저장</button>
+  <button type="button" class="dl" id="pdfDownloadBtn">⬇ PDF 저장</button>
+</div>
 ${body}
+<script>
+var AGENDA_RETURN_URL = ${backUrlJson};
+var AGENDA_SAME_WINDOW = ${sameWindow ? 'true' : 'false'};
+var AGENDA_PDF_NAME = ${pdfNameJson};
+var AGENDA_PDF_FILE = null;
+var AGENDA_PDF_BUSY = false;
+var AGENDA_PDF_PAGES = 0;
+
+window.agendaSetMsg = function (text, isErr) {
+  var el = document.getElementById('agendaMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = isErr ? '#c0392b' : '#1f3864';
+  el.style.fontWeight = isErr ? '700' : '';
+};
+
+window.agendaGoBack = function () {
+  // 같은 창에 document.write로 그려진 경우: 원래 앱 화면으로 되돌린다
+  if (AGENDA_SAME_WINDOW) { try { location.replace(AGENDA_RETURN_URL); return; } catch (e) {} }
+  // 1) 팝업/새 창으로 열렸으면 창 닫기 (데스크톱·일부 모바일)
+  try { if (window.opener) { window.close(); } } catch (e) {}
+  // 2) window.close()가 안 먹히는 환경(iOS PWA·같은 탭 이동·새 탭) 대비 폴백
+  setTimeout(function () {
+    try {
+      if (history.length > 1) {
+        history.back();
+        // history.back()이 아무 일도 하지 않은 경우까지 대비
+        setTimeout(function () { try { location.href = AGENDA_RETURN_URL; } catch (e) {} }, 500);
+        return;
+      }
+    } catch (e) {}
+    try { location.href = AGENDA_RETURN_URL; } catch (e) {}
+  }, 250);
+};
+
+window.agendaPrintOrPdf = function () {
+  if (AGENDA_PDF_BUSY) return;
+  if (AGENDA_PDF_FILE) { window.agendaShowPdfBar(AGENDA_PDF_PAGES || 0); return; }
+  var printed = false;
+  var onBefore = function () { printed = true; };
+  try { window.addEventListener('beforeprint', onBefore); } catch (e) {}
+  try { window.print(); } catch (e) {}
+  setTimeout(function () {
+    try { window.removeEventListener('beforeprint', onBefore); } catch (e) {}
+    if (printed) { window.agendaSetMsg(''); return; }
+    // 네이티브 인쇄가 먹히지 않는 환경(iOS PWA standalone 등) → PDF 직접 생성
+    agendaBuildPdf();
+  }, 800);
+};
+
+function agendaLoadScript(src) {
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = function () { resolve(); };
+    s.onerror = function () { reject(new Error('PDF 모듈 로드 실패')); };
+    document.head.appendChild(s);
+  });
+}
+
+function agendaEnsureLibs() {
+  var jobs = [];
+  if (typeof window.html2canvas !== 'function') jobs.push(agendaLoadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'));
+  if (!(window.jspdf && window.jspdf.jsPDF) && typeof window.jsPDF !== 'function') jobs.push(agendaLoadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'));
+  return Promise.all(jobs);
+}
+
+async function agendaBuildPdf() {
+  if (AGENDA_PDF_BUSY) return;
+  AGENDA_PDF_BUSY = true;
+  var bar = document.getElementById('pdfBar');
+  if (bar) bar.style.display = 'none';
+  document.body.classList.remove('has-pdf-bar');
+  window.agendaSetMsg('PDF 생성 중… 잠시만 기다려 주세요.', false);
+  try {
+    await agendaEnsureLibs();
+    var JsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+    if (typeof window.html2canvas !== 'function' || typeof JsPDFCtor !== 'function') throw new Error('PDF 모듈을 불러오지 못했습니다.');
+    var pdf = new JsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    var pageW = 210, pageH = 297, marginX = 10, marginTop = 12, marginBottom = 12;
+    var contentW = pageW - marginX * 2;
+    var contentH = pageH - marginTop - marginBottom;
+    var stage = document.getElementById('pdfStage');
+    if (!stage) {
+      stage = document.createElement('div');
+      stage.id = 'pdfStage';
+      stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:' + contentW + 'mm;background:#fff;';
+      document.body.appendChild(stage);
+    }
+    var srcPages = document.querySelectorAll('.page');
+    var first = true, pageNo = 0;
+    for (var pi = 0; pi < srcPages.length; pi++) {
+      var holder = document.createElement('div');
+      holder.className = 'page pdf-page';
+      holder.style.margin = '0';
+      holder.style.padding = '0';
+      holder.style.pageBreakAfter = 'auto';
+      holder.innerHTML = srcPages[pi].innerHTML;
+      stage.innerHTML = '';
+      stage.appendChild(holder);
+      var rect = holder.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      var pxToMm = contentW / rect.width;
+      var totalH = rect.height * pxToMm;
+      // 페이지 경계에서 행(tr)이 잘리지 않도록 행 끝 위치(mm)를 수집
+      var bounds = [];
+      var trs = holder.querySelectorAll('tr');
+      for (var ti = 0; ti < trs.length; ti++) {
+        var tb = (trs[ti].getBoundingClientRect().bottom - rect.top) * pxToMm;
+        if (tb > 0.5) bounds.push(tb);
+      }
+      // 캔버스 면적 제한(iOS Safari 메모리)을 고려해 배율 결정
+      var area = rect.width * rect.height;
+      var scale = Math.min(2, Math.sqrt(14000000 / Math.max(1, area)));
+      if (scale < 1.25) scale = 1.25;
+      var canvas;
+      try {
+        canvas = await window.html2canvas(holder, { backgroundColor: '#ffffff', scale: scale, useCORS: true, logging: false });
+      } catch (e1) {
+        canvas = await window.html2canvas(holder, { backgroundColor: '#ffffff', scale: 1.25, useCORS: true, logging: false });
+      }
+      if (!canvas || !canvas.width) throw new Error('렌더링 실패');
+      var cpxToMm = contentW / canvas.width;
+      var y = 0, guard = 0;
+      while (y < totalH - 0.5 && guard < 500) {
+        guard++;
+        var limit = y + contentH;
+        var cut = totalH;
+        if (totalH > limit) {
+          cut = limit;
+          for (var bi = 0; bi < bounds.length; bi++) {
+            var bb = bounds[bi];
+            if (bb > y + 1 && bb <= limit + 0.01) cut = bb;
+          }
+          if (cut <= y + 0.5) cut = limit;
+        }
+        if (!first) pdf.addPage();
+        first = false;
+        pageNo++;
+        var sy = Math.floor(y / cpxToMm);
+        var sh = Math.min(canvas.height - sy, Math.ceil((cut - y) / cpxToMm));
+        if (sh <= 0) break;
+        var tmp = document.createElement('canvas');
+        tmp.width = canvas.width;
+        tmp.height = sh;
+        var ctx = tmp.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, tmp.width, tmp.height);
+        ctx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, canvas.width, sh);
+        var img = tmp.toDataURL('image/jpeg', 0.92);
+        pdf.addImage(img, 'JPEG', marginX, marginTop, contentW, sh * cpxToMm, undefined, 'FAST');
+        y = cut;
+        if (y >= totalH - 0.5) break;
+      }
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    stage.innerHTML = '';
+    if (pageNo === 0) throw new Error('출력할 내용이 없습니다.');
+    var blob = pdf.output('blob');
+    var fname = AGENDA_PDF_NAME || 'agenda.pdf';
+    try {
+      AGENDA_PDF_FILE = new File([blob], fname, { type: 'application/pdf' });
+    } catch (e2) {
+      blob.name = fname;
+      AGENDA_PDF_FILE = blob;
+    }
+    AGENDA_PDF_PAGES = pageNo;
+    AGENDA_PDF_BUSY = false;
+    window.agendaSetMsg('');
+    window.agendaShowPdfBar(pageNo);
+  } catch (err) {
+    AGENDA_PDF_BUSY = false;
+    window.agendaSetMsg('PDF 생성 실패: ' + ((err && err.message) || err) + ' — 잠시 뒤 다시 시도해 주세요.', true);
+  }
+}
+window.agendaBuildPdf = agendaBuildPdf;
+
+window.agendaShowPdfBar = function (pageNo) {
+  var bar = document.getElementById('pdfBar');
+  var msg = document.getElementById('pdfBarMsg');
+  var shareBtn = document.getElementById('pdfShareBtn');
+  var dlBtn = document.getElementById('pdfDownloadBtn');
+  var canShareFile = false;
+  try { canShareFile = !!(navigator.canShare && AGENDA_PDF_FILE && navigator.canShare({ files: [AGENDA_PDF_FILE] })); } catch (e) {}
+  if (msg) msg.textContent = (pageNo ? 'PDF 준비 완료 (' + pageNo + '쪽)' : 'PDF 준비 완료') + ' — 공유 시트에서 ‘파일에 저장’ 또는 ‘프린트’를 고르세요.';
+  if (shareBtn) {
+    shareBtn.style.display = canShareFile ? '' : 'none';
+    shareBtn.onclick = function () { window.agendaSharePdf(); };
+  }
+  if (dlBtn) {
+    dlBtn.style.display = canShareFile ? 'none' : '';
+    dlBtn.onclick = function () { window.agendaDownloadPdf(); };
+  }
+  if (bar) bar.style.display = '';
+  document.body.classList.add('has-pdf-bar');
+};
+
+window.agendaSharePdf = function () {
+  var file = AGENDA_PDF_FILE;
+  if (!file) return;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      var p = navigator.share({ files: [file], title: file.name || AGENDA_PDF_NAME });
+      if (p && p.catch) p.catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        window.agendaDownloadPdf();
+      });
+      return;
+    }
+  } catch (e) {}
+  window.agendaDownloadPdf();
+};
+
+window.agendaDownloadPdf = function () {
+  var file = AGENDA_PDF_FILE;
+  if (!file) return;
+  var url = URL.createObjectURL(file);
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) {
+    var w2 = window.open(url, '_blank');
+    if (!w2) location.href = url;
+  } else {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = file.name || AGENDA_PDF_NAME;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+};
+</script>
 </body></html>`;
 }
 
 function openAgendaPrint(rooms, label) {
     if (!CONF) return;
     if (!rooms || !rooms.length) { Toast.warning('내보낼 룸이 없습니다.'); return; }
+    const returnUrl = location.href;
     const w = window.open('', '_blank');
     if (!w) { Toast.warning('팝업이 차단되었습니다. 팝업을 허용한 뒤 다시 시도하세요.'); return; }
+    const sameWindow = (w === window);
     w.document.open();
-    w.document.write(agendaDocHtml(rooms, label));
+    w.document.write(agendaDocHtml(rooms, label, returnUrl, sameWindow));
     w.document.close();
-    const go = () => { try { w.focus(); w.print(); } catch (e) { } };
-    w.onload = () => setTimeout(go, 300);
-    Toast.success('아젠다 창을 열었습니다. 인쇄창에서 "PDF로 저장"을 선택하세요.');
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!isIOS) {
+        // 데스크톱·안드로이드는 인쇄창 자동 호출 (iOS는 제스처 없는 자동 인쇄가 차단됨)
+        const go = () => { try { w.focus(); w.print(); } catch (e) { } };
+        w.onload = () => setTimeout(go, 400);
+    }
+    Toast.success('아젠다 창을 열었습니다. 인쇄 또는 PDF 저장 버튼을 눌러 주세요.');
 }
 
 /* 배경 클릭으로는 닫지 않음 — 닫기/취소 버튼으로만 닫힘 (입력 보호) */
