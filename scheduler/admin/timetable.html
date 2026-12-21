@@ -114,11 +114,13 @@
     <div class="modal-overlay" id="placeModal">
         <div class="modal wide">
             <h3 id="placeModalTitle">강의 배치</h3>
-            <div class="filter-bar" style="margin-bottom:8px">
+            <div class="filter-bar place-filter-bar" style="margin-bottom:8px">
+                <button type="button" id="placeAiToggle" class="ai-toggle-btn" onclick="togglePlaceAi()" aria-pressed="false" title="배치 기준·세션 주제·연자 겹침을 반영해 강의를 추천 순서로 보여줍니다">✨ AI 추천</button>
                 <input type="text" id="placeSearch" placeholder="🔍 제목·연자·태그 검색" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem;flex:1;min-width:160px">
                 <select id="placeCatFilter" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem"></select>
                 <label class="check-inline" style="font-size:0.82rem"><input type="checkbox" id="placeHidePlaced" checked> 미배치만</label>
             </div>
+            <div id="placeAiPanel" class="ai-panel" style="display:none"></div>
             <div class="place-list" id="placeList"></div>
             <div class="modal-actions">
                 <a href="lectures.html" target="_blank" id="placeManageLink" class="btn btn-sm" style="margin-right:auto">＋ 강의 관리에서 등록</a>
@@ -167,6 +169,11 @@
                     <button type="button" class="btn btn-sm" onclick="copySessionNameToEn()" title="국문 세션명을 그대로 영문칸에 복사">⧉ 국문 복사</button>
                 </div>
                 <div style="font-size:0.72rem;color:var(--text-dim);margin-top:4px">엑셀의 <b>세션(영문)</b> 열과 영어 표시(공개 시간표·PDF)에 사용됩니다. <b>국문 복사</b>를 누르면 위 세션 이름을 그대로 붙여넣습니다.</div>
+            </div>
+            <div class="modal-field">
+                <label>💡 컨셉 메모 — 선택</label>
+                <input type="text" id="sessionConceptMemo" placeholder="예: 재생의학·스킨부스터 트랙 (✨ AI 추천에 반영)">
+                <div style="font-size:0.72rem;color:var(--text-dim);margin-top:4px">세션 주제·키워드로 강의를 추천할 때 함께 사용됩니다. 배치 모달의 ✨ AI 추천에서도 바로 적을 수 있습니다.</div>
             </div>
             <div class="modal-field">
                 <label>사회자 · 좌장 (Moderator) — 선택 · 최대 2명</label>

@@ -1296,6 +1296,7 @@ function renderSessionBlock(roomId, s) {
             <div>
                 <h3 class="session-title">${escapeHtml(s.name || '(세션)')}</h3>
                 <div class="session-sub">${range} · ${s._count}건 · 총 ${s._total}분</div>
+                ${s.conceptMemo ? `<div class="session-concept" title="세션 컨셉 메모 (✨ AI 추천에 반영)">💡 ${escapeHtml(s.conceptMemo)}</div>` : ''}
                 ${modHtml}
                 ${langCtrl}
             </div>
@@ -1648,6 +1649,7 @@ window.openSessionModal = function () {
     document.getElementById('sessionModalTitle').textContent = '세션 추가';
     document.getElementById('sessionName').value = '';
     document.getElementById('sessionNameEn').value = '';
+    document.getElementById('sessionConceptMemo').value = '';
     document.getElementById('modInput').value = '';
     moderatorDrafts = []; renderModChosen();
     MOD_SCOPE = 'all'; MOD_AVAIL = false; syncModFilters();
@@ -1660,6 +1662,7 @@ window.editSession = function (roomId, sessionId) {
     document.getElementById('sessionModalTitle').textContent = '세션 수정';
     document.getElementById('sessionName').value = s.name || '';
     document.getElementById('sessionNameEn').value = s.nameEn || '';
+    document.getElementById('sessionConceptMemo').value = s.conceptMemo || '';
     document.getElementById('modInput').value = '';
     moderatorDrafts = sessionModArr(s).map(m => ({ id: m.id || '', nameKo: m.nameKo || '', nameEn: m.nameEn || '', affiliationKo: m.affiliationKo || '' }));
     renderModChosen();
@@ -1686,6 +1689,7 @@ window.saveSession = function () {
     const name = document.getElementById('sessionName').value.trim();
     if (!name) { Toast.warning('세션 이름을 입력하세요.'); return; }
     const nameEn = document.getElementById('sessionNameEn').value.trim();
+    const conceptMemo = document.getElementById('sessionConceptMemo').value.trim();
     const { roomId, sessionId } = editingSession;
     const mods = (moderatorDrafts || []).filter(Boolean).slice(0, 2).map(d => ({
         id: d.id || '', nameKo: d.nameKo || '', nameEn: d.nameEn || '', affiliationKo: d.affiliationKo || ''
@@ -1695,6 +1699,7 @@ window.saveSession = function () {
         const updates = {};
         updates[`rooms/${roomId}/sessions/${sessionId}/name`] = name;
         updates[`rooms/${roomId}/sessions/${sessionId}/nameEn`] = nameEn || null;
+        updates[`rooms/${roomId}/sessions/${sessionId}/conceptMemo`] = conceptMemo || null;   // ✨ AI 추천 세션 컨셉 메모
         updates[`rooms/${roomId}/sessions/${sessionId}/moderators`] = mods.length ? mods : null;   // null이면 제거
         updates[`rooms/${roomId}/sessions/${sessionId}/moderator`] = null;   // 구 단일 필드 제거(호환)
         confRef().update(updates)
@@ -1709,6 +1714,7 @@ window.saveSession = function () {
         const id = uuid();
         const data = { name, order: sessions.length };
         if (nameEn) data.nameEn = nameEn;
+        if (conceptMemo) data.conceptMemo = conceptMemo;
         if (mods.length) data.moderators = mods;
         const cloc = roomTailLabel(roomId);   // 쓰기 전에 새 세션 시작 위치 계산
         confRef().child(`rooms/${roomId}/sessions/${id}`).set(data)
@@ -1750,9 +1756,387 @@ function placedLectureIdSet() {
     return ids;
 }
 
+/* ============================================================
+   ✨ AI 추천 — 강의 배치 모달 필터
+   · 연자 동시간대 겹침 체크 → ⚠️ 배지 + 하단 정렬 / 제외 옵션
+   · /placementRules (전체 공통 + 행사별) 활성 배치 기준 반영
+   · 세션 주제·컨셉 메모·룸 주제·기존 배치 강의 키워드 유사도
+   ============================================================ */
+let PLACE_AI_ON = false;
+let PLACE_RULES_COMMON = {};   // /placementRules/common
+let PLACE_RULES_CONF = {};     // /placementRules/conferences/<confId>
+let PLACE_RULES_SUBSCRIBED = false;
+let PLACE_RULES_ERR = false;
+
+function subscribePlacementRules() {
+    if (!CONF_ID || PLACE_RULES_SUBSCRIBED) return;
+    if (!(window.AdminAuth && AdminAuth.canEdit && AdminAuth.canEdit())) return;
+    PLACE_RULES_SUBSCRIBED = true;
+    database.ref('/placementRules/common').on('value', snap => {
+        PLACE_RULES_COMMON = snap.val() || {};
+        onPlacementRulesChange();
+    }, () => { PLACE_RULES_ERR = true; onPlacementRulesChange(); });
+    database.ref('/placementRules/conferences/' + CONF_ID).on('value', snap => {
+        PLACE_RULES_CONF = snap.val() || {};
+        onPlacementRulesChange();
+    }, () => { PLACE_RULES_ERR = true; onPlacementRulesChange(); });
+}
+function onPlacementRulesChange() {
+    if (PLACE_AI_ON && document.getElementById('placeModal').classList.contains('open')) renderPlaceList();
+}
+if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(subscribePlacementRules);
+document.addEventListener('admin-auth-change', subscribePlacementRules);
+
+function activePlacementRules() {
+    const out = [];
+    Object.entries(PLACE_RULES_COMMON || {}).forEach(([id, r]) => { if (r && r.active !== false) out.push({ ...r, id, scope: 'common' }); });
+    Object.entries(PLACE_RULES_CONF || {}).forEach(([id, r]) => { if (r && r.active !== false) out.push({ ...r, id, scope: 'conference' }); });
+    return out;
+}
+
+/* ---------- 토큰 / 주제 유사도 ---------- */
+const AI_STOPWORDS = new Set(['및', '그리고', '또는', '세션', '강의', '정규강의', '일반강의', '오픈렉처', '일', '토', '일요일', '토요일', '시간', '분', 'room', '룸', 'the', 'and', 'for', 'with', 'from', 'into', 'of', 'in', 'on', 'to', 'by', 'at', 'as', 'an', 'a', 'is', 'are', 'new', 'track', 'session', 'lecture', 'talk', 'panel']);
+function aiTokens(text) {
+    const out = [];
+    String(text || '').toLowerCase().split(/[^0-9a-z\uac00-\ud7a3]+/).forEach(w => {
+        if (!w || /^\d+$/.test(w) || /^\d+분$/.test(w)) return;
+        if (AI_STOPWORDS.has(w)) return;
+        if (w.length < 2) return;
+        out.push(w);
+    });
+    return out;
+}
+function buildAiSessionContext(room, sess) {
+    const parts = [sess.name, sess.nameEn, sess.conceptMemo, room.name, room.topic, room.topicEn, room.memo];
+    const cats = new Set();
+    let placedN = 0;
+    (sess.lectures || []).forEach(l => {
+        if (l.isBreak) return;
+        placedN++;
+        parts.push(l.titleKo, l.titleEn, ...(l.tags || []), ...(l.categories || []), ...(l.types || []), l.productCategory, l.productKo);
+        (l.categories || []).forEach(c => cats.add(c));
+    });
+    const text = parts.filter(Boolean).join(' ').toLowerCase();
+    const tokens = new Set();
+    parts.filter(Boolean).forEach(p => aiTokens(p).forEach(t => tokens.add(t)));
+    return { tokens, cats, text, placedN };
+}
+function aiTopicMatch(ctx, lec) {
+    const candParts = [lec.titleKo, lec.titleEn, ...(lec.tags || []), ...(lec.categories || []), ...(lec.types || []), lec.productKo, lec.productCategory];
+    const candText = candParts.filter(Boolean).join(' ').toLowerCase();
+    const matched = new Set();
+    ctx.tokens.forEach(t => { if (t.length >= 2 && candText.includes(t)) matched.add(t); });
+    aiTokens(candText).forEach(t => { if (t.length >= 3 && !matched.has(t) && ctx.text.includes(t)) matched.add(t); });
+    const catOverlap = (lec.categories || []).filter(c => ctx.cats.has(c));
+    return { terms: [...matched].slice(0, 5), catOverlap };
+}
+
+/* ---------- 후원사·부스 등급 ---------- */
+function aiGradeOf(lec) {
+    const pid = (lec && lec.partnerId) || '';
+    if (!pid) return '';
+    const cp = (CONF && CONF.confPartners && CONF.confPartners[pid]) || null;
+    return (cp && cp.grade) ? String(cp.grade) : '';
+}
+function aiGradeFamily(grade) {
+    const g = String(grade || '');
+    if (/메가\s*부스|mega/i.test(g)) return 'mega';
+    if (/얼티밋|ultimate/i.test(g)) return 'ultimate';
+    if (/엘리트|elite/i.test(g)) return 'elite';
+    if (/다이아|diamond/i.test(g)) return 'diamond';
+    if (/에메랄드|emerald/i.test(g)) return 'emerald';
+    if (/플래티넘|platinum/i.test(g)) return 'platinum';
+    if (/골드|gold/i.test(g)) return 'gold';
+    if (/클래식|classic/i.test(g)) return 'classic';
+    if (/베이직|basic/i.test(g)) return 'basic';
+    return g ? 'other' : '';
+}
+function aiGradeRank(grade) {
+    const g = String(grade || '');
+    if (!g) return 99;
+    const list = (CONF && CONF.boothBenefits && Array.isArray(CONF.boothBenefits.grades) && CONF.boothBenefits.grades.length)
+        ? CONF.boothBenefits.grades : (window.DEFAULT_BOOTH_GRADES || []);
+    let i = list.findIndex(x => x === g);
+    if (i < 0) i = list.findIndex(x => x && (String(x).includes(g) || g.includes(String(x))));
+    if (i >= 0) return i;
+    const def = ['ultimate', 'mega', 'elite', 'diamond', 'emerald', 'platinum', 'gold', 'classic', 'basic'];
+    const j = def.indexOf(aiGradeFamily(g));
+    return j >= 0 ? j : 50;
+}
+function aiIsTopTier(lec) {
+    const g = aiGradeOf(lec);
+    if (!g) return false;
+    const fam = aiGradeFamily(g);
+    if (fam === 'mega' || fam === 'ultimate' || fam === 'elite') return true;
+    return aiGradeRank(g) <= 1;
+}
+function aiMainRoomSet() {
+    const rooms = orderedRooms();
+    const marked = new Set(rooms.filter(r => /메인|main|plenary|대강당/i.test(`${r.name || ''} ${r.topic || ''} ${r.topicEn || ''} ${r.memo || ''}`)).map(r => r.id));
+    if (marked.size) return marked;
+    const byDate = {};
+    rooms.forEach(r => {
+        if (r.sessionless || /오픈렉처|온부스/i.test(r.name || '')) return;
+        const d = r.date || '';
+        if (!byDate[d] || (r.order ?? 999) < (byDate[d].order ?? 999)) byDate[d] = r;
+    });
+    return new Set(Object.values(byDate).map(r => r.id));
+}
+function aiIsKeynote(lec) {
+    const t = [lec.titleKo, lec.titleEn, ...(lec.tags || []), ...(lec.types || [])].filter(Boolean).join(' ').toLowerCase();
+    if (/keynote|키노트|기조|초청|invited|특강|대표\s*강의/.test(t)) return true;
+    return (Number(lec.duration) || 0) >= 40;
+}
+function aiSamePartnerNearby(partnerId, targetDate, candStart, candEnd) {
+    let n = 0;
+    orderedRooms().forEach(room => {
+        if ((room.date || '') !== (targetDate || '')) return;
+        computeRoom(room).forEach(s => {
+            (s.lectures || []).forEach(l => {
+                if (l.isBreak || l.partnerId !== partnerId) return;
+                if (candStart < l._end + 60 && l._start < candEnd + 60) n++;
+            });
+        });
+    });
+    return n;
+}
+// 후보 강의(세션 끝에 새로 붙는 시각)가 다른 룸·세션의 강의·사회자와 연자 겹침인지
+function findCandidateConflicts(targetRoomId, targetDate, candStart, candEnd, candSpeakers, targetSessionId) {
+    const candKeys = speakerKeysOf(candSpeakers);
+    if (!candKeys.length) return [];
+    const out = [];
+    collectOccupancy().forEach(o => {
+        if ((o.date || '') !== (targetDate || '')) return;
+        if (o.roomId === targetRoomId && o.sessionId === targetSessionId) return;   // 배치 대상 세션 자체는 제외
+        const shared = o.keys.filter(k => candKeys.includes(k));
+        if (!shared.length) return;
+        const buffer = (o.roomId === targetRoomId) ? 0 : SPEAKER_TRAVEL_MIN;
+        if (candStart < o.end + buffer && o.start < candEnd + buffer) {
+            out.push(Object.assign({}, o, {
+                buffer,
+                via: shared.map(k => { const m = (window.Masters && Masters.speaker(k)); return (m && (m.nameKo || m.nameEn)) || k; }).join(', ')
+            }));
+        }
+    });
+    return out;
+}
+
+/* ---------- 저장된 배치 기준 해석 ---------- */
+function aiAnalyzeRules(rules) {
+    const info = {
+        total: rules.length,
+        megaSponsor: false, peak: [630, 960], peakExplicit: false,
+        gradeTier: false, sponsorSpread: false,
+        firstSession: false, discuss: false, discussMin: 15,
+        speakerConflict: false
+    };
+    rules.forEach(r => {
+        const t = [r.title, r.detail, r.target].filter(Boolean).join(' ');
+        const cat = r.category || 'other';
+        if (cat === 'sponsor') {
+            if (/메가\s*부스|mega/i.test(t) || (/주요\s*시간|피크|메인\s*룸/.test(t) && /후원|부스/.test(t))) {
+                info.megaSponsor = true;
+                const m = t.match(/(\d{1,2}:\d{2})\s*[~\-–]\s*(\d{1,2}:\d{2})/);
+                if (m) { info.peak = [parseTime(m[1]), parseTime(m[2])]; info.peakExplicit = true; }
+            }
+            if (/등급|부스/.test(t)) info.gradeTier = true;
+            if (/동일\s*후원사|같은\s*후원사|후원사.*분산|분산/.test(t)) info.sponsorSpread = true;
+        }
+        if (cat === 'time' && /첫\s*세션|오전|키노트|핵심\s*강의|대표\s*강의/.test(t)) info.firstSession = true;
+        if ((cat === 'room' || cat === 'time' || cat === 'other') && /토론|패널\s*세션|discussion/i.test(t)) {
+            info.discuss = true;
+            const m = t.match(/(\d{1,3})\s*분/);
+            if (m) info.discussMin = parseInt(m[1], 10);
+        }
+        if (cat === 'speaker' && /동일\s*연자|중복|겹치|겹침/.test(t)) info.speakerConflict = true;
+    });
+    return info;
+}
+function buildAiEnv() {
+    if (!CONF || !placingTarget) return null;
+    const targetRoom = getRoom(placingTarget.roomId);
+    if (!targetRoom) return null;
+    const computed = computeRoom(targetRoom);
+    const tSess = computed.find(x => x.id === placingTarget.sessionId);
+    if (!tSess) return null;
+    const rawSess = (targetRoom.sessions && targetRoom.sessions[placingTarget.sessionId]) || {};
+    const rules = aiAnalyzeRules(activePlacementRules());
+    const ctx = buildAiSessionContext(targetRoom, tSess);
+    const idx = computed.findIndex(x => x.id === placingTarget.sessionId);
+    const sessText = `${rawSess.name || ''} ${rawSess.nameEn || ''} ${rawSess.conceptMemo || ''} ${targetRoom.topic || ''} ${targetRoom.topicEn || ''} ${targetRoom.memo || ''}`.toLowerCase();
+    return {
+        rules, ctx,
+        targetRoom, targetSession: tSess, targetSessionId: placingTarget.sessionId,
+        targetDate: targetRoom.date || '',
+        sessStart: tSess._end,
+        isMainRoom: aiMainRoomSet().has(targetRoom.id),
+        isFirstSession: idx === 0,
+        isDiscussion: /토론|패널|panel|discussion|debate|symposium|라운드/.test(sessText)
+    };
+}
+
+/* ---------- 후보 점수 ---------- */
+function aiScoreCandidate(lec, env) {
+    const { rules, ctx, targetRoom, targetDate, sessStart, targetSessionId } = env;
+    const reasons = [];
+    let score = 0;
+    const dur = Number(lec.duration) || 0;
+    const candStart = sessStart;
+    const candEnd = sessStart + dur;
+
+    // 1) 연자 동시간대 겹침 (다른 룸 포함 · 이동 10분 버퍼)
+    const conflict = findCandidateConflicts(targetRoom.id, targetDate, candStart, candEnd, lec.speakers || [], targetSessionId);
+    const hasConflict = conflict.length > 0;
+    let conflictLine = '';
+    if (hasConflict) {
+        const c = conflict[0];
+        conflictLine = `연자 ${c.via || ''} — ${c.roomName} ${formatTime(c.start)}~${formatTime(c.end)} 「${c.title}」${c.buffer ? ` (다른 룸 이동 ${c.buffer}분 필요)` : ''}${conflict.length > 1 ? ` 외 ${conflict.length - 1}건` : ''}`;
+    }
+
+    // 2) 세션 컨텍스트(주제/컨셉/키워드) 매칭
+    const tm = aiTopicMatch(ctx, lec);
+    if (tm.terms.length || tm.catOverlap.length) {
+        score += 32 + Math.min(tm.terms.length, 4) * 8;
+        if (tm.catOverlap.length) score += 12;
+        const termTxt = [...tm.catOverlap, ...tm.terms].join(', ');
+        reasons.push({ kind: 'topic', text: '주제 일치', title: termTxt ? `일치 키워드: ${termTxt}` : '' });
+    }
+
+    // 3) 후원사·부스 등급 + 피크 시간대 + 메인 룸
+    const grade = aiGradeOf(lec);
+    const topTier = aiIsTopTier(lec);
+    const inPeak = candEnd > rules.peak[0] && candStart < rules.peak[1];
+    if (rules.megaSponsor) {
+        if (topTier && inPeak && env.isMainRoom) {
+            score += 48;
+            reasons.push({ kind: 'gold', text: `${grade || '메가부스'}·피크타임`, title: `주요 시간대(${formatTime(rules.peak[0])}~${formatTime(rules.peak[1])}) + 메인 룸 우선 배치 기준` });
+        } else if (topTier && inPeak) {
+            score += 30;
+            reasons.push({ kind: 'gold', text: `${grade || '메가부스'}·피크타임`, title: '주요 시간대 우선 배치 기준' });
+        } else if (topTier && env.isMainRoom) {
+            score += 22;
+            reasons.push({ kind: 'gold', text: `${grade || '메가부스'}·메인룸`, title: '메인 룸 우선 배치 기준' });
+        } else if (topTier) {
+            score += 12;
+            reasons.push({ kind: 'gold', text: grade || '메가부스' });
+        } else if (grade) {
+            score += 2;
+        }
+    }
+    if (rules.gradeTier && grade && !(rules.megaSponsor && topTier)) {
+        const r = aiGradeRank(grade);
+        if (r <= 1) score += 14;
+        else if (r <= 3) score += 8;
+        else if (r <= 5) score += 3;
+    }
+
+    // 4) 오전 첫 세션 핵심 강의
+    if (rules.firstSession && env.isFirstSession) {
+        if (aiIsKeynote(lec)) { score += 24; reasons.push({ kind: 'time', text: '오전 첫 세션', title: '첫 세션 핵심·키노트 강의 기준' }); }
+        else if (topTier) score += 6;
+    }
+
+    // 5) 토론(패널) 세션 소요시간 기준 (예: 15분)
+    if (rules.discuss && env.isDiscussion) {
+        if (dur === rules.discussMin) { score += 30; reasons.push({ kind: 'rule', text: `${rules.discussMin}분 기준`, title: `토론 세션 ${rules.discussMin}분 기준` }); }
+        else if (dur > 0) score -= 6;
+    }
+
+    // 6) 동일 후원사 분산 — 같은 세션/연속 시간대 같은 회사 중복 감점
+    if (rules.sponsorSpread && lec.partnerId) {
+        const dup = aiSamePartnerNearby(lec.partnerId, targetDate, candStart, candEnd);
+        if (dup > 0) score -= Math.min(dup, 3) * 14;
+    }
+
+    // 7) 강의 유형(요일·분) 지정과 대상 룸/시간 일치
+    const spec = lecTypeSpec(lec);
+    if (spec.day && targetRoom.date) {
+        const tok = dateWeekdayTok(targetRoom.date);
+        if (tok && tok === spec.day) score += 6;
+        else if (tok) { score -= 4; reasons.push({ kind: 'softwarn', text: `지정 요일 ${spec.day}`, title: `유형 ${spec.label} — 대상 룸은 ${tok}요일` }); }
+    }
+    if (spec.min != null && dur && dur === spec.min) score += 6;
+
+    return { lec, score, reasons, conflict, hasConflict, conflictLine, isTop: false };
+}
+function scoreAndSortAiItems(list, env) {
+    const items = list.map(l => aiScoreCandidate(l, env));
+    items.sort((a, b) => (a.hasConflict ? 1 : 0) - (b.hasConflict ? 1 : 0) || b.score - a.score || (a.lec.titleKo || '').localeCompare(b.lec.titleKo || '', 'ko'));
+    let topCount = 0;
+    items.forEach(it => { if (!it.hasConflict && it.score > 0 && topCount < 5) { it.isTop = true; topCount++; } });
+    if (topCount < 3) {
+        for (const it of items) {
+            if (topCount >= 3) break;
+            if (it.hasConflict || it.isTop) continue;
+            it.isTop = true; topCount++;
+        }
+    }
+    return items;
+}
+
+function renderPlaceAiPanel(env, stats, excludeConf) {
+    const panel = document.getElementById('placeAiPanel');
+    if (!panel) return;
+    panel.style.display = '';
+    const sess = env.targetSession;
+    const ruleNote = env.rules.total
+        ? `📏 배치 기준 <b>${env.rules.total}</b>개 반영`
+        : `📏 저장된 배치 기준 없음 <a href="placement-rules.html?id=${encodeURIComponent(CONF_ID || '')}" target="_blank">기준 만들기</a>`;
+    const errNote = PLACE_RULES_ERR ? ' · ⚠️ 배치 기준을 불러오지 못해 기본 추천만 적용' : '';
+    const curInput = document.getElementById('placeConceptMemo');
+    const conceptVal = (curInput && curInput.value != null ? curInput.value : (sess.conceptMemo || ''));
+    panel.innerHTML = `
+        <div class="ai-panel-head">
+            <span class="ai-title">✨ AI 추천</span>
+            <span class="ai-summary">세션 「${escapeHtml(sess.name || '')}」 · 후보 <b>${stats.shown}</b>개${stats.excluded ? ` <span class="ai-excluded">(연자 겹침 ${stats.excluded}개 제외)</span>` : ''} · ${ruleNote}${errNote}</span>
+        </div>
+        <div class="ai-controls">
+            <label class="check-inline ai-exclude"><input type="checkbox" id="placeExcludeConflict" ${excludeConf ? 'checked' : ''} onchange="renderPlaceList()"> ⚠️ 연자 겹침 제외${stats.conflicts ? ` (${stats.conflicts})` : ''}</label>
+            <span class="ai-context-note" title="세션 이름·컨셉 메모·룸 주제·이미 배치된 강의 키워드를 추천에 반영합니다">주제 키워드 ${env.ctx.tokens.size}개 · 기존 배치 강의 ${env.ctx.placedN}개</span>
+        </div>
+        <div class="ai-concept-row">
+            <span class="ai-concept-label">💡 컨셉 메모</span>
+            <input type="text" id="placeConceptMemo" class="ai-concept-input" value="${escapeHtml(conceptVal)}" placeholder="세션 컨셉을 적으면 추천에 반영됩니다 (예: 재생의학·스킨부스터)" onchange="savePlaceConceptMemo(this.value)">
+        </div>`;
+}
+
+function renderPlaceRowHtml(l, isPlaced, ai) {
+    const cats = (l.categories || []).map(c => `<span class="chip cat">${escapeHtml(c)}</span>`).join('');
+    const tags = (l.tags || []).map(t => `<span class="chip tag">${escapeHtml(t)}</span>`).join('');
+    const types = (l.types || []).map(t => `<span class="chip type">${escapeHtml(t)}</span>`).join('');
+    const spk = (l.speakers || []).map(s => escapeHtml(s.nameKo || s.nameEn)).join(', ') || '미정';
+    let aiBadges = '', conflictHtml = '';
+    if (ai) {
+        const parts = [];
+        if (ai.isTop) parts.push(`<span class="ai-badge top" title="AI 추천 상위 후보 (점수 ${Number(ai.score) || 0})">✨ 추천</span>`);
+        ai.reasons.forEach(r => {
+            const ttl = r.title ? ` title="${escapeHtml(r.title)}"` : '';
+            parts.push(`<span class="ai-badge ${escapeHtml(r.kind)}"${ttl}>${escapeHtml(r.text)}</span>`);
+        });
+        if (ai.hasConflict) {
+            const line = ai.conflict.map(c => `• ${c.via ? c.via + ' · ' : ''}${c.roomName} ${formatTime(c.start)}~${formatTime(c.end)} 「${c.title}」${c.buffer ? ` (+이동 ${c.buffer}분)` : ''}`).join('\n');
+            parts.push(`<span class="ai-badge warn" title="${escapeHtml(line)}">⚠️ 연자 시간 겹침${ai.conflict.length > 1 ? ' ' + ai.conflict.length : ''}</span>`);
+            conflictHtml = `<div class="p-conflict">⛔ ${escapeHtml(ai.conflictLine)}</div>`;
+        }
+        if (parts.length) aiBadges = `<div class="ai-badges">${parts.join('')}</div>`;
+    }
+    return `
+        <div class="place-row ${isPlaced ? 'is-placed' : ''}${ai ? ' ai-row' : ''}${ai && ai.hasConflict ? ' has-conflict' : ''}${ai && ai.isTop ? ' is-top' : ''}">
+            <div class="p-main">
+                ${aiBadges}
+                <div class="p-title">${escapeHtml(l.titleKo || '(제목 없음)')} <span style="color:var(--text-dim);font-weight:400">· ${l.duration || 0}분</span></div>
+                <div class="chips" style="margin:4px 0">${types}${cats}${tags}</div>
+                <div class="p-meta">연자: ${spk}${l.partnerKo ? ' · ' + escapeHtml(l.partnerKo) : ''}${isPlaced ? ' · <b>이미 배치됨</b>' : ''}</div>
+                ${conflictHtml}
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="placeLecture('${l.id}')">배치</button>
+        </div>`;
+}
+
 window.openPlaceModal = function (roomId, sessionId) {
     if (!AdminAuth.requireEdit()) return;
     placingTarget = { roomId, sessionId };
+    PLACE_AI_ON = false;
     const room = getRoom(roomId);
     const sName = (room && room.sessions && room.sessions[sessionId]) ? room.sessions[sessionId].name : '';
     document.getElementById('placeModalTitle').textContent = `강의 배치 — ${room ? room.name : ''} › ${sName}`;
@@ -1765,11 +2149,39 @@ window.openPlaceModal = function (roomId, sessionId) {
 };
 window.closePlaceModal = function () { document.getElementById('placeModal').classList.remove('open'); };
 
+window.togglePlaceAi = function () {
+    PLACE_AI_ON = !PLACE_AI_ON;
+    renderPlaceList();
+};
+
+window.savePlaceConceptMemo = function (val) {
+    if (!AdminAuth.requireEdit()) return;
+    if (!placingTarget || !CONF) return;
+    const { roomId, sessionId } = placingTarget;
+    const v = String(val || '').trim();
+    const cur = (((CONF.rooms || {})[roomId] || {}).sessions || {})[sessionId];
+    if (!cur) return;
+    if (v === (cur.conceptMemo || '')) return;
+    confRef().child(`rooms/${roomId}/sessions/${sessionId}/conceptMemo`).set(v || null)
+        .then(() => { Toast.info(v ? '💡 세션 컨셉 메모를 저장했습니다.' : '💡 세션 컨셉 메모를 지웠습니다.'); })
+        .catch(e => Toast.error('컨셉 메모 저장 실패: ' + e.message));
+};
+
 function renderPlaceList() {
     const q = document.getElementById('placeSearch').value.trim().toLowerCase();
     const cat = document.getElementById('placeCatFilter').value;
     const hidePlaced = document.getElementById('placeHidePlaced').checked;
     const placed = placedLectureIdSet();
+    const box = document.getElementById('placeList');
+    const aiBtn = document.getElementById('placeAiToggle');
+    const aiPanel = document.getElementById('placeAiPanel');
+
+    if (aiBtn) {
+        aiBtn.classList.toggle('on', PLACE_AI_ON);
+        aiBtn.setAttribute('aria-pressed', PLACE_AI_ON ? 'true' : 'false');
+        aiBtn.textContent = PLACE_AI_ON ? '✨ AI 추천 ON' : '✨ AI 추천';
+    }
+    const hideAiPanel = () => { if (aiPanel) { aiPanel.style.display = 'none'; aiPanel.innerHTML = ''; } };
 
     let list = POOL.slice().sort((a, b) => (a.titleKo || '').localeCompare(b.titleKo || '', 'ko'));
     if (cat) list = list.filter(l => (l.categories || []).includes(cat));
@@ -1780,29 +2192,36 @@ function renderPlaceList() {
         return hay.includes(q);
     });
 
-    const box = document.getElementById('placeList');
     if (!POOL.length) {
+        hideAiPanel();
         box.innerHTML = `<div class="empty-state" style="padding:30px">이 행사에 등록된 강의가 없습니다.<br><a href="lectures.html" target="_blank">강의 관리</a>에서 먼저 강의를 등록하세요.</div>`;
         return;
     }
-    if (!list.length) { box.innerHTML = `<div class="empty-state" style="padding:30px">조건에 맞는 강의가 없습니다.</div>`; return; }
 
-    box.innerHTML = list.map(l => {
-        const isPlaced = placed.has(l.id);
-        const cats = (l.categories || []).map(c => `<span class="chip cat">${escapeHtml(c)}</span>`).join('');
-        const tags = (l.tags || []).map(t => `<span class="chip tag">${escapeHtml(t)}</span>`).join('');
-        const types = (l.types || []).map(t => `<span class="chip type">${escapeHtml(t)}</span>`).join('');
-        const spk = (l.speakers || []).map(s => escapeHtml(s.nameKo || s.nameEn)).join(', ') || '미정';
-        return `
-        <div class="place-row ${isPlaced ? 'is-placed' : ''}">
-            <div class="p-main">
-                <div class="p-title">${escapeHtml(l.titleKo || '(제목 없음)')} <span style="color:var(--text-dim);font-weight:400">· ${l.duration || 0}분</span></div>
-                <div class="chips" style="margin:4px 0">${types}${cats}${tags}</div>
-                <div class="p-meta">연자: ${spk}${l.partnerKo ? ' · ' + escapeHtml(l.partnerKo) : ''}${isPlaced ? ' · <b>이미 배치됨</b>' : ''}</div>
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="placeLecture('${l.id}')">배치</button>
-        </div>`;
-    }).join('');
+    // ✨ AI 추천 ON — 점수·이유 배지 계산 후 추천 순 정렬
+    let aiEnv = null, aiItems = null;
+    if (PLACE_AI_ON) {
+        aiEnv = buildAiEnv();
+        if (aiEnv) {
+            const ex = document.getElementById('placeExcludeConflict');
+            const excludeConf = !!(ex && ex.checked);
+            const allItems = scoreAndSortAiItems(list, aiEnv);
+            const conflictCount = allItems.filter(it => it.hasConflict).length;
+            aiItems = excludeConf ? allItems.filter(it => !it.hasConflict) : allItems;
+            renderPlaceAiPanel(aiEnv, {
+                shown: aiItems.length,
+                conflicts: conflictCount,
+                excluded: excludeConf ? conflictCount : 0
+            }, excludeConf);
+        } else hideAiPanel();
+    } else hideAiPanel();
+
+    if (!list.length) { box.innerHTML = `<div class="empty-state" style="padding:30px">조건에 맞는 강의가 없습니다.</div>`; return; }
+    if (aiItems && !aiItems.length) { box.innerHTML = `<div class="empty-state" style="padding:30px">연자 겹침을 제외하면 조건에 맞는 강의가 없습니다.<br>위의 <b>⚠️ 연자 겹침 제외</b>를 풀면 겹침 강의도 볼 수 있습니다.</div>`; return; }
+
+    box.innerHTML = (aiEnv && aiItems)
+        ? aiItems.map(it => renderPlaceRowHtml(it.lec, placed.has(it.lec.id), it)).join('')
+        : list.map(l => renderPlaceRowHtml(l, placed.has(l.id), null)).join('');
 }
 
 // 풀 강의(pool)를 특정 세션에 배치하는 공통 로직 — 배치 모달/빠른 패널 드래그 공용
