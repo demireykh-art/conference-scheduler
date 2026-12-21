@@ -17,7 +17,7 @@ document.getElementById('sidebarMount').innerHTML = renderSidebar('activity');
 
 const ACTION_LABEL = { create: '등록', update: '수정', delete: '삭제', place: '배치', participate: '참가', move: '이동' };
 const ACTION_CLASS = { create: 'badge-upcoming', update: 'badge-ongoing', delete: 'badge-ended', place: 'badge-upcoming', participate: 'badge-ongoing', move: 'badge-ongoing' };
-const ENTITY_LABEL = { conference: '행사', lecture: '강의', speaker: '연자', partner: '파트너사', room: '룸', session: '세션', booth: '부스', user: '사용자' };
+const ENTITY_LABEL = { conference: '행사', lecture: '강의', speaker: '연자', partner: '파트너사', room: '룸', session: '세션', booth: '부스', user: '사용자', placementRule: '배치 기준' };
 
 function subscribe() {
     if (logSub) logSub.off();

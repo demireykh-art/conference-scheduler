@@ -454,7 +454,8 @@ const SIDE_MENU = [
         group: '강의', gkey: 'lec', collapsible: true, items: [
             { key: 'timetable', label: '🗓️ 시간표' },
             { key: 'lectures', label: '📚 강의 관리', href: 'lectures.html' },
-            { key: 'gradelectures', label: '📊 등급별 강의 구성표', href: 'grade-lectures.html', editOnly: true }
+            { key: 'gradelectures', label: '📊 등급별 강의 구성표', href: 'grade-lectures.html', editOnly: true },
+            { key: 'placement', label: '📏 배치 기준', href: 'placement-rules.html', editOnly: true }
         ]
     },
     {

@@ -256,7 +256,8 @@ const VIEW_GATED_PAGES = [
     'partners.html', 'partners-pool.html', 'booth-benefits.html', 'sponsor-roster.html', 'conf-partners.html',
     'grade-lectures.html', 'lectures.html', 'timetable.html',
     'conf-speakers.html', 'speakers.html', 'speaker-schedule.html', 'speaker-dupes.html', 'special-events.html',
-    'trip-inbox.html', 'cv-inbox.html', 'poster.html', 'users.html', 'asls-week.html'
+    'trip-inbox.html', 'cv-inbox.html', 'poster.html', 'users.html', 'asls-week.html',
+    'placement-rules.html'
 ];
 (function viewLoginGate() {
     if (!location.pathname.includes('/admin/')) return;

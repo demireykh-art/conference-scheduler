@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>배치 기준 · ASLS 행사 관리</title>
+    <link rel="icon" type="image/png" href="assets/favicon-64.png">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="ASLS 행사 관리">
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+    <div class="admin-layout">
+        <div id="sidebarMount"></div>
+        <main class="main">
+            <div class="main-topbar">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+                    <div>
+                        <h1 class="main-title">📏 배치 기준</h1>
+                        <div id="prConfName" style="font-size:0.82rem;color:var(--text-dim);margin-top:2px"></div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn btn-primary" onclick="openRuleModal()">＋ 기준 추가</button>
+                </div>
+            </div>
+
+            <div class="main-body">
+                <div class="info-banner">
+                    <div class="info-ico">i</div>
+                    <div class="info-title">강의를 시간표에 자동 배치할 때 AI가 그대로 읽어 따르는 <b>배치 기준</b>입니다. <b>🌐 전체 공통</b>은 모든 행사에 적용되고, <b>📅 행사별</b>은 선택한 행사에만 추가 적용됩니다. <b>필수(Hard)</b>는 반드시 지켜야 할 제약, <b>권장(Soft)</b>은 우선 고려하되 조정할 수 있는 기준입니다.</div>
+                </div>
+
+                <!-- 현재 행사 선택 -->
+                <div class="card pr-confbar">
+                    <div class="pr-confbar-item">
+                        <label for="prConfSelect">📅 현재 행사</label>
+                        <select id="prConfSelect" onchange="changeConf(this.value)"></select>
+                    </div>
+                    <div class="pr-confbar-note">행사별 기준과 <b>AI 내보내기</b>는 위에서 선택한 행사를 기준으로 합니다.</div>
+                </div>
+
+                <!-- 적용 범위 탭 -->
+                <div class="pr-scope-tabs" id="prScopeTabs" role="tablist"></div>
+
+                <!-- 필터 + 도구 -->
+                <div class="card pr-toolbar">
+                    <div class="pr-filter-row">
+                        <select id="prFilterCat" onchange="render()" aria-label="카테고리 필터"></select>
+                        <select id="prFilterStrength" onchange="render()" aria-label="강도 필터">
+                            <option value="">강도 전체</option>
+                            <option value="hard">필수(Hard)</option>
+                            <option value="soft">권장(Soft)</option>
+                        </select>
+                        <select id="prFilterActive" onchange="render()" aria-label="활성 상태 필터">
+                            <option value="">상태 전체</option>
+                            <option value="on">활성(ON)</option>
+                            <option value="off">비활성(OFF)</option>
+                        </select>
+                        <input type="text" id="prSearch" placeholder="🔍 제목·적용 대상·메모 검색" oninput="render()" autocomplete="off">
+                        <select id="prSort" onchange="render()" aria-label="정렬">
+                            <option value="priority">우선순위순</option>
+                            <option value="newest">최신 수정순</option>
+                            <option value="title">제목순</option>
+                        </select>
+                    </div>
+                    <div class="pr-tool-row">
+                        <div id="prSummary" class="pr-summary"></div>
+                        <div class="pr-tool-btns">
+                            <button class="btn btn-sm" onclick="openTemplateModal()">💡 예시 템플릿</button>
+                            <button class="btn btn-sm" onclick="copyPromptDirect()">📋 AI 프롬프트 복사</button>
+                            <button class="btn btn-sm" onclick="openExportModal('text')">👁 내보내기 미리보기</button>
+                            <button class="btn btn-sm" onclick="downloadRulesJson()">⬇ JSON 다운로드</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="prLoadErr"></div>
+                <div id="prList"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 기준 추가/수정 모달 -->
+    <div class="modal-overlay" id="ruleModal">
+        <div class="modal wide">
+            <h3 id="ruleModalTitle">배치 기준 추가</h3>
+            <div class="modal-field">
+                <label>제목 (한 줄 요약) *</label>
+                <input type="text" id="prTitle" placeholder="예: 메가부스 후원사 강의는 주요 시간대(10:30~16:00)·메인 룸 우선 배치">
+            </div>
+            <div class="modal-field">
+                <label>적용 범위 *</label>
+                <div class="pr-scope-opts">
+                    <label class="pr-scope-opt">
+                        <input type="radio" name="prScope" value="common">
+                        <span><b>🌐 전체 공통 (모든 행사)</b><small>모든 행사에 기본 적용되는 원칙</small></span>
+                    </label>
+                    <label class="pr-scope-opt">
+                        <input type="radio" name="prScope" value="conference">
+                        <span><b>📅 현재 행사 전용</b><small id="prScopeConfLabel">—</small></span>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-grid2">
+                <div class="modal-field">
+                    <label>카테고리</label>
+                    <select id="prCategory"></select>
+                </div>
+                <div class="modal-field">
+                    <label>강도</label>
+                    <div class="pr-strength-opts">
+                        <label class="pr-strength-opt">
+                            <input type="radio" name="prStrength" value="hard">
+                            <span>필수(Hard)<small>반드시 지켜야 함</small></span>
+                        </label>
+                        <label class="pr-strength-opt">
+                            <input type="radio" name="prStrength" value="soft">
+                            <span>권장(Soft)<small>우선 고려·조정 가능</small></span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-grid2">
+                <div class="modal-field">
+                    <label>적용 대상 (예: 메가부스 / 전체 / 특정 룸 / 특정 등급)</label>
+                    <input type="text" id="prTarget" list="prTargetList" placeholder="예: 메가부스, 전체, A룸, 얼티밋">
+                    <datalist id="prTargetList"></datalist>
+                </div>
+                <div class="modal-field">
+                    <label>우선순위 (1이 가장 높음)</label>
+                    <select id="prPriority">
+                        <option value="1">1 — 최우선</option>
+                        <option value="2">2 — 높음</option>
+                        <option value="3" selected>3 — 보통</option>
+                        <option value="4">4 — 낮음</option>
+                        <option value="5">5 — 참고</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-field">
+                <label>상세 조건 / 메모</label>
+                <textarea id="prDetail" rows="4" placeholder="예: 10:30~16:00 사이, 메인 룸(가장 큰 룸) 우선. 불가피하면 조정 사유를 메모로 남긴다."></textarea>
+            </div>
+            <div class="modal-field">
+                <label class="pr-check-label"><input type="checkbox" id="prActive" checked> 저장 후 바로 활성화 (AI 배치에 반영)</label>
+            </div>
+            <div class="modal-actions">
+                <button class="btn" onclick="closeRuleModal()">취소</button>
+                <button class="btn btn-primary" onclick="saveRule()">저장</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 예시 템플릿 모달 -->
+    <div class="modal-overlay" id="templateModal">
+        <div class="modal wide">
+            <h3>💡 예시 배치 기준 템플릿</h3>
+            <div class="pr-tpl-hint">원하는 템플릿의 <b>＋ 추가</b>를 누르면 바로 등록됩니다. 추가한 뒤 <b>수정</b>으로 문구를 다듬을 수 있습니다.</div>
+            <div id="templateList" class="pr-tpl-list"></div>
+            <div class="modal-actions">
+                <button class="btn" onclick="closeTemplateModal()">닫기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 내보내기 미리보기 모달 -->
+    <div class="modal-overlay" id="exportModal">
+        <div class="modal wide" style="max-width:720px">
+            <h3>AI 배치용 내보내기 미리보기</h3>
+            <div id="prExportInfo" class="pr-tpl-hint"></div>
+            <div class="pr-export-tabs">
+                <button class="pr-export-tab" id="prExportTabText" onclick="setExportMode('text')">📝 텍스트 프롬프트</button>
+                <button class="pr-export-tab" id="prExportTabJson" onclick="setExportMode('json')">{ } JSON</button>
+            </div>
+            <textarea id="prExportArea" class="pr-export-area" rows="16" readonly spellcheck="false"></textarea>
+            <div class="modal-actions">
+                <button class="btn" onclick="closeExportModal()">닫기</button>
+                <button class="btn" onclick="downloadExport()">⬇ 파일 다운로드</button>
+                <button class="btn btn-primary" onclick="copyExport()">📋 복사</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="js/admin-common.js"></script>
+    <script src="js/version.js"></script>
+    <script src="js/admin-auth.js"></script>
+    <script src="js/placement-rules.js"></script>
+</body>
+</html>
