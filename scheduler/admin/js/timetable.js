@@ -2940,7 +2940,7 @@ async function agendaBuildPdf() {
       }
       // 캔버스 면적 제한(iOS Safari 메모리)을 고려해 배율 결정
       var area = rect.width * rect.height;
-      var scale = Math.min(2, Math.sqrt(14000000 / Math.max(1, area)));
+      var scale = Math.min(2, Math.sqrt(10000000 / Math.max(1, area)));
       if (scale < 1.25) scale = 1.25;
       var canvas;
       try {
