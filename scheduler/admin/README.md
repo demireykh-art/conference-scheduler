@@ -10,7 +10,7 @@
 | `index.html` | `conferences.php` | 행사 개설/관리 — 행사 목록(공개/비공개), 생성·수정·삭제, 포스터 업로드 |
 | `timetable.html?id=<행사id>` | `conference-timetable.php` | 시간표 및 프로그램 구성 — 룸 탭 → 세션 → 강의 |
 | `lectures.html` | — | 강의 관리 (행사별 풀): 강의 등록·검색, 분류(7)+태그, 연자/파트너사/제품, 배치여부 |
-| `placement-rules.html` | — | 배치 기준 — AI 강의 배치용 🌐 전체 공통 / 📅 행사별 기준 관리·내보내기 |
+| `placement-rules.html` | — | 배치 기준 — AI 강의 배치용 🌐 전체 공통 / 📅 행사별 기준 관리·예시 일괄 추가·내보내기 |
 | `speakers.html` | — | 연자 관리 (마스터): 이름·소속 국문/영문 |
 | `partners.html` | — | 파트너사 관리 (마스터): 이름 국문/영문 + 제품(분류·설명) 목록 |
 

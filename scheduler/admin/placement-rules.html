@@ -71,7 +71,7 @@
                     <div class="pr-tool-row">
                         <div id="prSummary" class="pr-summary"></div>
                         <div class="pr-tool-btns">
-                            <button class="btn btn-sm" onclick="openTemplateModal()">💡 예시 템플릿</button>
+                            <button class="btn btn-primary pr-tpl-btn" id="openTemplateBtn" onclick="openTemplateModal()">💡 예시 템플릿</button>
                             <button class="btn btn-sm" onclick="copyPromptDirect()">📋 AI 프롬프트 복사</button>
                             <button class="btn btn-sm" onclick="openExportModal('text')">👁 내보내기 미리보기</button>
                             <button class="btn btn-sm" onclick="downloadRulesJson()">⬇ JSON 다운로드</button>
@@ -80,6 +80,7 @@
                 </div>
 
                 <div id="prLoadErr"></div>
+                <div id="prSampleBanner"></div>
                 <div id="prList"></div>
             </div>
         </main>
@@ -160,6 +161,7 @@
     <div class="modal-overlay" id="templateModal">
         <div class="modal wide">
             <h3>💡 예시 배치 기준 템플릿</h3>
+            <div id="templateBulk"></div>
             <div class="pr-tpl-hint">원하는 템플릿의 <b>＋ 추가</b>를 누르면 바로 등록됩니다. 추가한 뒤 <b>수정</b>으로 문구를 다듬을 수 있습니다.</div>
             <div id="templateList" class="pr-tpl-list"></div>
             <div class="modal-actions">

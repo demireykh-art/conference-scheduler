@@ -1932,6 +1932,20 @@ body.view-blocked .main-body { display: none !important; }
 .pr-check-label input { width: auto; }
 .pr-tpl-hint { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 10px; line-height: 1.5; }
 .pr-tpl-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding-right: 2px; }
+.pr-tpl-btn { font-weight: 800; box-shadow: 0 1px 3px rgba(47,111,237,.28); }
+.pr-bulk-btn { font-weight: 800; white-space: nowrap; }
+.pr-bulk-btn:disabled { opacity: .55; cursor: wait; }
+.pr-sample-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 1px solid #c7d7fb; background: #f3f7ff; border-radius: 11px; padding: 11px 14px; margin-bottom: 12px; font-size: 0.86rem; }
+.pr-sample-banner-text { line-height: 1.5; }
+.pr-sample-banner-text b { color: var(--primary); }
+.pr-sample-banner-sub { font-size: 0.76rem; color: var(--text-dim); }
+.pr-tpl-bulk { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 1px solid #c7d7fb; background: #f3f7ff; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.pr-tpl-bulk-done { border-color: #cdebd8; background: #f2faf5; }
+.pr-tpl-bulk-text { font-size: 0.84rem; line-height: 1.5; }
+.pr-tpl-bulk-text b { color: var(--primary); }
+.pr-tpl-bulk-text span { font-size: 0.76rem; color: var(--text-dim); }
+.pr-saved-badge { font-size: 0.78rem; font-weight: 800; color: var(--success); background: #e9f8ef; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.pr-sample.pr-sample-added { background: #f4faf6; border-color: #cdebd8; opacity: .82; }
 .pr-export-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .pr-export-tab { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 7px 12px; font-size: 0.82rem; font-weight: 700; color: var(--text-dim); cursor: pointer; }
 .pr-export-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -1943,4 +1957,6 @@ body.view-blocked .main-body { display: none !important; }
     .pr-filter-row select { flex: 1 1 44%; }
     .pr-tool-btns { width: 100%; }
     .pr-tool-btns .btn { flex: 1 1 44%; }
+    .pr-tpl-btn { flex: 1 1 100% !important; }
+    .pr-sample-banner .pr-bulk-btn, .pr-tpl-bulk .pr-bulk-btn { width: 100%; }
 }

@@ -292,6 +292,7 @@ function render() {
 
     const all = allRules();
     renderScopeTabs(all);
+    renderSampleBanner();
 
     const scoped = SCOPE_TAB === 'common' ? all.filter(r => r.scope === 'common')
         : SCOPE_TAB === 'conference' ? all.filter(r => r.scope === 'conference') : all;
@@ -323,6 +324,32 @@ function render() {
         return;
     }
     host.innerHTML = list.map(ruleCard).join('');
+}
+
+/* ---------- 예시 템플릿 저장 여부 / 남은 예시 ---------- */
+function sampleSaved(s) {
+    const store = s.scope === 'common' ? COMMON : CONF_RULES;
+    return Object.values(store).some(r => r && (r.title || '').trim() === (s.title || '').trim());
+}
+function sampleAddable(s) {
+    return s.scope !== 'conference' || !!CONF_ID;
+}
+function remainingSamples() {
+    return PR_SAMPLES.map((s, i) => ({ s, i }))
+        .filter(x => sampleAddable(x.s) && !sampleSaved(x.s));
+}
+function renderSampleBanner() {
+    const host = document.getElementById('prSampleBanner');
+    if (!host) return;
+    if (!canUse()) { host.innerHTML = ''; return; }
+    const rem = remainingSamples();
+    if (!rem.length) { host.innerHTML = ''; return; }
+    const nCommon = rem.filter(x => x.s.scope === 'common').length;
+    const nConf = rem.length - nCommon;
+    host.innerHTML = `<div class="pr-sample-banner" id="prSampleBannerBox">
+        <div class="pr-sample-banner-text">💡 아직 추가하지 않은 <b>예시 기준 ${rem.length}개</b>가 있습니다. <span class="pr-sample-banner-sub">(🌐 전체 공통 ${nCommon} · 📅 행사별 ${nConf} — 이미 저장된 제목은 건너뜁니다)</span></div>
+        <button class="btn btn-primary pr-bulk-btn" id="bannerBulkBtn" data-pr-bulk onclick="addRemainingSamples()">✨ 남은 예시 한꺼번에 추가 (${rem.length}개)</button>
+    </div>`;
 }
 
 function sampleBody(s) {
@@ -518,35 +545,52 @@ window.deleteRule = async function (scope, id) {
 };
 
 /* ---------- 예시 템플릿 ---------- */
-window.openTemplateModal = function () {
-    if (!AdminAuth.requireEdit()) return;
-    const host = document.getElementById('templateList');
-    const row = ({ s, i }) => `<div class="pr-sample">
+function sampleRow({ s, i }) {
+    const saved = sampleSaved(s);
+    const addable = sampleAddable(s);
+    const action = saved
+        ? `<span class="pr-saved-badge">✅ 이미 추가됨</span>`
+        : addable
+            ? `<button class="btn btn-sm btn-primary" onclick="addSample(${i})">＋ 추가</button>`
+            : `<button class="btn btn-sm" disabled title="행사를 먼저 선택하세요">행사 선택 필요</button>`;
+    return `<div class="pr-sample${saved ? ' pr-sample-added' : ''}" data-sample-index="${i}" data-sample-scope="${s.scope}">
         <div class="pr-sample-body">${sampleBody(s)}</div>
-        <button class="btn btn-sm btn-primary" onclick="addSample(${i})">＋ 추가</button>
+        ${action}
     </div>`;
+}
+
+function renderTemplateModal() {
+    const host = document.getElementById('templateList');
+    const bulkHost = document.getElementById('templateBulk');
+    const rem = remainingSamples();
+    const remCommon = rem.filter(x => x.s.scope === 'common').length;
+    const remConf = rem.length - remCommon;
+    if (bulkHost) {
+        bulkHost.innerHTML = rem.length
+            ? `<div class="pr-tpl-bulk" id="templateBulkBar">
+                <div class="pr-tpl-bulk-text">💡 아직 추가하지 않은 예시가 <b>${rem.length}개</b> 남아 있습니다 (🌐 전체 공통 ${remCommon} · 📅 행사별 ${remConf}).<br><span>이미 저장된 제목은 중복 없이 건너뛰고, 남은 예시만 한 번에 저장합니다.</span></div>
+                <button class="btn btn-primary pr-bulk-btn" id="modalBulkBtn" data-pr-bulk onclick="addRemainingSamples()">✨ 남은 예시 한꺼번에 추가 (${rem.length}개)</button>
+            </div>`
+            : `<div class="pr-tpl-bulk pr-tpl-bulk-done" id="templateBulkBar"><div class="pr-tpl-bulk-text">✅ 모든 예시가 이미 추가되어 있습니다.</div></div>`;
+    }
     const idx = PR_SAMPLES.map((s, i) => ({ s, i }));
     host.innerHTML = `<div class="pr-sample-group-title">🌐 전체 공통 기준 예시</div>
-            ${idx.filter(x => x.s.scope === 'common').map(row).join('')}
+            ${idx.filter(x => x.s.scope === 'common').map(sampleRow).join('')}
             <div class="pr-sample-group-title">📅 행사별 기준 예시 — ${escapeHtml(CONF_NAME || '현재 행사')} 전용</div>
-            ${idx.filter(x => x.s.scope === 'conference').map(row).join('')}`;
+            ${idx.filter(x => x.s.scope === 'conference').map(sampleRow).join('')}`;
+}
+
+window.openTemplateModal = function () {
+    if (!AdminAuth.requireEdit()) return;
+    renderTemplateModal();
     document.getElementById('templateModal').classList.add('open');
 };
 window.closeTemplateModal = function () {
     document.getElementById('templateModal').classList.remove('open');
 };
 
-window.addSample = function (i) {
-    if (!AdminAuth.requireEdit()) return;
-    const t = PR_SAMPLES[i];
-    if (!t) return;
-    if (t.scope === 'conference' && !CONF_ID) { Toast.warning('행사를 먼저 선택하세요.'); return; }
-    const store = t.scope === 'common' ? COMMON : CONF_RULES;
-    const dup = Object.values(store).some(r => r && (r.title || '').trim() === t.title.trim());
-    if (dup) { Toast.info('이미 같은 제목의 기준이 있습니다.'); return; }
-    const id = uuid();
-    const by = (AdminAuth.user && (AdminAuth.user.email || AdminAuth.user.displayName)) || '';
-    const data = {
+function sampleData(t, by) {
+    return {
         title: t.title,
         category: t.category,
         strength: t.strength,
@@ -559,12 +603,74 @@ window.addSample = function (i) {
         createdBy: by,
         updatedBy: by
     };
-    database.ref(rulePath(t.scope, id)).set(data).then(() => {
+}
+
+window.addSample = function (i) {
+    if (!AdminAuth.requireEdit()) return;
+    const t = PR_SAMPLES[i];
+    if (!t) return;
+    if (t.scope === 'conference' && !CONF_ID) { Toast.warning('행사를 먼저 선택하세요.'); return; }
+    const store = t.scope === 'common' ? COMMON : CONF_RULES;
+    const dup = Object.values(store).some(r => r && (r.title || '').trim() === t.title.trim());
+    if (dup) { Toast.info('이미 같은 제목의 기준이 있습니다.'); return; }
+    const id = uuid();
+    const by = (AdminAuth.user && (AdminAuth.user.email || AdminAuth.user.displayName)) || '';
+    database.ref(rulePath(t.scope, id)).set(sampleData(t, by)).then(() => {
         logActivity('create', 'placementRule', `배치 기준 추가(${t.scope === 'common' ? '공통' : '행사별'}): "${t.title}"`,
             t.scope === 'conference' ? { confId: CONF_ID, confTitle: CONF_NAME, entityId: id } : { entityId: id });
         Toast.success('예시 기준을 추가했습니다.');
         closeTemplateModal();
     }).catch(e => Toast.error('추가 실패: ' + ((e && e.message) || e)));
+};
+
+/* 남은 예시(공통 + 현재 행사별)를 중복 없이 한꺼번에 저장 */
+let BULK_ADDING = false;
+function setBulkBusy(busy) {
+    document.querySelectorAll('[data-pr-bulk]').forEach(el => {
+        el.disabled = !!busy;
+        if (busy) el.textContent = '⏳ 추가하는 중…';
+        else if (el.id === 'bannerBulkBtn' || el.id === 'modalBulkBtn') {
+            const n = remainingSamples().length;
+            el.textContent = `✨ 남은 예시 한꺼번에 추가 (${n}개)`;
+        }
+    });
+}
+window.addRemainingSamples = function () {
+    if (!AdminAuth.requireEdit()) return;
+    if (BULK_ADDING) return;
+    const rem = remainingSamples();
+    if (!rem.length) {
+        Toast.info(CONF_ID ? '남은 예시 기준이 없습니다. 모든 예시가 이미 추가되어 있습니다.' : '행사를 먼저 선택하세요.');
+        return;
+    }
+    const by = (AdminAuth.user && (AdminAuth.user.email || AdminAuth.user.displayName)) || '';
+    BULK_ADDING = true;
+    setBulkBusy(true);
+    const jobs = rem.map(({ s }) => {
+        const id = uuid();
+        return database.ref(rulePath(s.scope, id)).set(sampleData(s, by))
+            .then(() => ({ ok: true, s, id }))
+            .catch(e => ({ ok: false, s, id, e }));
+    });
+    Promise.all(jobs).then(results => {
+        BULK_ADDING = false;
+        const okOnes = results.filter(r => r.ok);
+        const failed = results.filter(r => !r.ok);
+        if (okOnes.length) {
+            const nCommon = okOnes.filter(r => r.s.scope === 'common').length;
+            const nConf = okOnes.length - nCommon;
+            logActivity('create', 'placementRule',
+                `배치 기준 예시 일괄 추가 (${okOnes.length}건: 공통 ${nCommon} · 행사별 ${nConf})`,
+                nConf ? { confId: CONF_ID, confTitle: CONF_NAME } : {});
+            Toast.success(`남은 예시 ${okOnes.length}개를 한꺼번에 추가했습니다.`);
+            closeTemplateModal();
+        }
+        if (failed.length) {
+            Toast.error(`예시 ${failed.length}건 추가 실패: ` + ((failed[0].e && failed[0].e.message) || failed[0].e));
+        }
+        setBulkBusy(false);
+        render();
+    });
 };
 
 /* ---------- 내보내기 (AI 프롬프트 / JSON) ---------- */
