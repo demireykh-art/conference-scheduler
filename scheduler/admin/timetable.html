@@ -100,6 +100,15 @@
             <select id="qpConf" onchange="onQpConf(this.value)"></select>
         </div>
         <input type="text" id="qpSearch" class="qp-search" placeholder="🔍 제목·연자·태그 검색" oninput="renderQuickList()">
+        <div class="qp-filters">
+            <select id="qpGrade" title="부스 등급별 분류" onchange="renderQuickList()"><option value="">전체 등급</option></select>
+            <select id="qpType" title="강의배정 종류별 분류" onchange="renderQuickList()"><option value="">전체 종류</option></select>
+            <select id="qpSort" title="정렬" onchange="renderQuickList()">
+                <option value="">제목순</option>
+                <option value="grade">높은 등급순</option>
+                <option value="type">배정 종류순</option>
+            </select>
+        </div>
         <div class="qp-body">
             <div class="qp-list" id="qpList"></div>
             <div class="qp-scroll">
@@ -118,6 +127,13 @@
                 <button type="button" id="placeAiToggle" class="ai-toggle-btn" onclick="togglePlaceAi()" aria-pressed="false" title="배치 기준·세션 주제·연자 겹침을 반영해 강의를 추천 순서로 보여줍니다">✨ AI 추천</button>
                 <input type="text" id="placeSearch" placeholder="🔍 제목·연자·태그 검색" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem;flex:1;min-width:160px">
                 <select id="placeCatFilter" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem"></select>
+                <select id="placeGradeFilter" title="부스 등급별 분류" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem"><option value="">전체 등급</option></select>
+                <select id="placeTypeFilter" title="강의배정 종류별 분류 (정규강의·런천·오픈렉처 등)" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem"><option value="">전체 배정 종류</option></select>
+                <select id="placeSort" title="정렬" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem">
+                    <option value="">정렬: 제목순</option>
+                    <option value="grade">정렬: 높은 등급순</option>
+                    <option value="type">정렬: 배정 종류순</option>
+                </select>
                 <label class="check-inline" style="font-size:0.82rem"><input type="checkbox" id="placeHidePlaced" checked> 미배치만</label>
             </div>
             <div id="placeAiPanel" class="ai-panel" style="display:none"></div>

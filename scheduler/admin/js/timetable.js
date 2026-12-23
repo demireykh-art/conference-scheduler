@@ -87,6 +87,7 @@ document.getElementById('placeCatFilter').innerHTML =
 document.getElementById('placeSearch').addEventListener('input', renderPlaceList);
 document.getElementById('placeCatFilter').addEventListener('change', renderPlaceList);
 document.getElementById('placeHidePlaced').addEventListener('change', renderPlaceList);
+['placeGradeFilter', 'placeTypeFilter', 'placeSort'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', renderPlaceList); });
 document.getElementById('ttSearch').addEventListener('input', runTtSearch);
 
 if (!CONF_ID) {
@@ -1870,6 +1871,82 @@ function aiIsTopTier(lec) {
     if (fam === 'mega' || fam === 'ultimate' || fam === 'elite') return true;
     return aiGradeRank(g) <= 1;
 }
+/* ---------- 배치 목록 분류·정렬: 부스 등급 / 강의배정 종류 ---------- */
+// 배지에 쓸 짧은 등급명 (예: '골드PLUS*메인전시장배정' → '골드PLUS')
+function gradeShort(grade) { return String(grade || '').split('*')[0].trim() || String(grade || ''); }
+// 골드플러스 이상(=강조 배지) 경계 순위 — 골드PLUS 등급이 있으면 그 순위, 없으면 첫 골드 등급 바로 위
+function gradeHiThreshold() {
+    const list = (CONF && CONF.boothBenefits && Array.isArray(CONF.boothBenefits.grades) && CONF.boothBenefits.grades.length)
+        ? CONF.boothBenefits.grades : (window.DEFAULT_BOOTH_GRADES || []);
+    const gp = list.findIndex(x => /골드\s*(plus|플러스|\+)|gold\s*(plus|\+)/i.test(String(x || '')));
+    if (gp >= 0) return gp;
+    const g = list.findIndex(x => aiGradeFamily(x) === 'gold');
+    return g >= 0 ? g - 1 : 1;
+}
+function gradeBadgeHtml(lec) {
+    const g = aiGradeOf(lec);
+    if (!g) return '';
+    const hi = aiIsTopTier(lec) || aiGradeRank(g) <= gradeHiThreshold();
+    return `<span class="ai-badge ${hi ? 'gold' : 'grade-lo'}" title="부스 등급: ${escapeHtml(g)}">${hi ? '🏅 ' : ''}${escapeHtml(gradeShort(g))}</span>`;
+}
+// 강의배정 종류 정렬 순위 (정규강의 → 일반강의 → 런천 → 오픈렉처 → 온부스 → 학회강의 → 기타)
+function lecTypeRank(t) {
+    const s = String(t || '');
+    if (!s) return 99;
+    if (/^정규강의/.test(s)) return 0;
+    if (/^일반강의/.test(s)) return 1;
+    if (/정규룸\s*런천/.test(s)) return 2;
+    if (/런천/.test(s)) return 3;
+    if (/오픈렉처/.test(s)) return 4;
+    if (/온부스/.test(s)) return 5;
+    if (/학회강의/.test(s)) return 6;
+    return 50;
+}
+function lecMinTypeRank(l) { const ts = l.types || []; return ts.length ? Math.min(...ts.map(lecTypeRank)) : 99; }
+function lecFirstTypeSorted(l) { return (l.types || []).slice().sort((a, b) => lecTypeRank(a) - lecTypeRank(b) || a.localeCompare(b, 'ko'))[0] || ''; }
+// 셀렉트 옵션을 현재 데이터 기준으로 다시 채우되 선택값 유지
+function fillSelectKeep(sel, allLabel, items, emptyLabel, hasEmpty) {
+    if (!sel) return '';
+    const cur = sel.value;
+    const opts = [`<option value="">${allLabel}</option>`]
+        .concat(items.map(([v, label]) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`));
+    if (hasEmpty) opts.push(`<option value="__none__">${emptyLabel}</option>`);
+    const html = opts.join('');
+    if (sel.dataset.optsHtml !== html) { sel.innerHTML = html; sel.dataset.optsHtml = html; }
+    const valid = cur === '' || (cur === '__none__' && hasEmpty) || items.some(([v]) => v === cur);
+    sel.value = valid ? cur : '';
+    return sel.value;
+}
+function gradeOptionsFor(list) {
+    const cnt = {}; let none = 0;
+    list.forEach(l => { const g = aiGradeOf(l); if (g) cnt[g] = (cnt[g] || 0) + 1; else none++; });
+    const items = Object.keys(cnt).sort((a, b) => aiGradeRank(a) - aiGradeRank(b) || a.localeCompare(b, 'ko'))
+        .map(g => [g, `${gradeShort(g)} (${cnt[g]})`]);
+    return { items, none };
+}
+function typeOptionsFor(list) {
+    const cnt = {}; let none = 0;
+    list.forEach(l => { const ts = l.types || []; if (!ts.length) none++; ts.forEach(t => { cnt[t] = (cnt[t] || 0) + 1; }); });
+    const items = Object.keys(cnt).sort((a, b) => lecTypeRank(a) - lecTypeRank(b) || a.localeCompare(b, 'ko'))
+        .map(t => [t, `${t} (${cnt[t]})`]);
+    return { items, none };
+}
+// 등급·종류 필터 적용 (빈 값=전체, '__none__'=미지정)
+function applyGradeTypeFilter(list, grade, type, useGrade) {
+    if (grade && useGrade) list = list.filter(l => grade === '__none__' ? !aiGradeOf(l) : aiGradeOf(l) === grade);
+    if (type) list = list.filter(l => type === '__none__' ? !(l.types || []).length : (l.types || []).includes(type));
+    return list;
+}
+// 정렬 비교 함수 — 'grade' 높은 등급 우선, 'type' 배정 종류순 (동순위는 기존 순서 유지)
+function gradeTypeComparator(mode, useGrade) {
+    const gr = l => useGrade ? aiGradeRank(aiGradeOf(l)) : 99;
+    const ty = l => lecMinTypeRank(l);
+    const tyName = l => lecFirstTypeSorted(l);
+    if (mode === 'grade') return (a, b) => gr(a) - gr(b) || ty(a) - ty(b) || tyName(a).localeCompare(tyName(b), 'ko');
+    if (mode === 'type') return (a, b) => ty(a) - ty(b) || tyName(a).localeCompare(tyName(b), 'ko') || gr(a) - gr(b);
+    return null;
+}
+
 function aiMainRoomSet() {
     const rooms = orderedRooms();
     const marked = new Set(rooms.filter(r => /메인|main|plenary|대강당/i.test(`${r.name || ''} ${r.topic || ''} ${r.topicEn || ''} ${r.memo || ''}`)).map(r => r.id));
@@ -2106,10 +2183,14 @@ function renderPlaceRowHtml(l, isPlaced, ai) {
     const types = (l.types || []).map(t => `<span class="chip type">${escapeHtml(t)}</span>`).join('');
     const spk = (l.speakers || []).map(s => escapeHtml(s.nameKo || s.nameEn)).join(', ') || '미정';
     let aiBadges = '', conflictHtml = '';
+    const gradeBadge = gradeBadgeHtml(l);   // 부스 등급 배지 — AI 추천 ON/OFF 무관 항상 표시
+    const gradeNow = aiGradeOf(l);
     if (ai) {
         const parts = [];
         if (ai.isTop) parts.push(`<span class="ai-badge top" title="AI 추천 상위 후보 (점수 ${Number(ai.score) || 0})">✨ 추천</span>`);
+        if (gradeBadge) parts.push(gradeBadge);
         ai.reasons.forEach(r => {
+            if (r.kind === 'gold' && r.text === gradeNow) return;   // 등급 배지와 중복 방지
             const ttl = r.title ? ` title="${escapeHtml(r.title)}"` : '';
             parts.push(`<span class="ai-badge ${escapeHtml(r.kind)}"${ttl}>${escapeHtml(r.text)}</span>`);
         });
@@ -2119,7 +2200,7 @@ function renderPlaceRowHtml(l, isPlaced, ai) {
             conflictHtml = `<div class="p-conflict">⛔ ${escapeHtml(ai.conflictLine)}</div>`;
         }
         if (parts.length) aiBadges = `<div class="ai-badges">${parts.join('')}</div>`;
-    }
+    } else if (gradeBadge) aiBadges = `<div class="ai-badges">${gradeBadge}</div>`;
     return `
         <div class="place-row ${isPlaced ? 'is-placed' : ''}${ai ? ' ai-row' : ''}${ai && ai.hasConflict ? ' has-conflict' : ''}${ai && ai.isTop ? ' is-top' : ''}">
             <div class="p-main">
@@ -2142,6 +2223,7 @@ window.openPlaceModal = function (roomId, sessionId) {
     document.getElementById('placeModalTitle').textContent = `강의 배치 — ${room ? room.name : ''} › ${sName}`;
     document.getElementById('placeSearch').value = '';
     document.getElementById('placeCatFilter').value = '';
+    ['placeGradeFilter', 'placeTypeFilter', 'placeSort'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     document.getElementById('placeHidePlaced').checked = true;
     document.getElementById('placeManageLink').href = 'lectures.html?id=' + CONF_ID;
     renderPlaceList();
@@ -2184,13 +2266,22 @@ function renderPlaceList() {
     const hideAiPanel = () => { if (aiPanel) { aiPanel.style.display = 'none'; aiPanel.innerHTML = ''; } };
 
     let list = POOL.slice().sort((a, b) => (a.titleKo || '').localeCompare(b.titleKo || '', 'ko'));
+    // 부스 등급·강의배정 종류 옵션은 행사 강의풀 전체 기준(등급 순서·종류 순서)
+    const gOpt = gradeOptionsFor(list), tOpt = typeOptionsFor(list);
+    const gradeSel = fillSelectKeep(document.getElementById('placeGradeFilter'), '전체 등급', gOpt.items, '등급 미지정', gOpt.none > 0);
+    const typeSel = fillSelectKeep(document.getElementById('placeTypeFilter'), '전체 배정 종류', tOpt.items, '종류 미지정', tOpt.none > 0);
+    const sortEl = document.getElementById('placeSort');
+    const sortMode = sortEl ? sortEl.value : '';
     if (cat) list = list.filter(l => (l.categories || []).includes(cat));
+    list = applyGradeTypeFilter(list, gradeSel, typeSel, true);
     if (hidePlaced) list = list.filter(l => !placed.has(l.id));
     if (q) list = list.filter(l => {
         const hay = [l.titleKo, l.titleEn, ...(l.tags || []), ...(l.categories || []), ...(l.types || []),
         ...((l.speakers || []).map(s => s.nameKo + ' ' + s.nameEn)), l.partnerKo, l.productKo].join(' ').toLowerCase();
         return hay.includes(q);
     });
+    const sortCmp = gradeTypeComparator(sortMode, true);
+    if (sortCmp) list.sort(sortCmp);   // 안정 정렬 — 같은 등급/종류 안에서는 제목순 유지
 
     if (!POOL.length) {
         hideAiPanel();
@@ -2206,6 +2297,8 @@ function renderPlaceList() {
             const ex = document.getElementById('placeExcludeConflict');
             const excludeConf = !!(ex && ex.checked);
             const allItems = scoreAndSortAiItems(list, aiEnv);
+            // 등급/종류 정렬을 고르면 AI 점수순을 그 안의 2차 순서로 유지
+            if (sortCmp) allItems.sort((a, b) => (a.hasConflict ? 1 : 0) - (b.hasConflict ? 1 : 0) || sortCmp(a.lec, b.lec));
             const conflictCount = allItems.filter(it => it.hasConflict).length;
             aiItems = excludeConf ? allItems.filter(it => !it.hasConflict) : allItems;
             renderPlaceAiPanel(aiEnv, {
@@ -2317,11 +2410,22 @@ function renderQuickList() {
     const src = isCur ? (POOL || []) : (QUICK_POOL || []);
     let list = src.slice().sort((a, b) => (a.titleKo || '').localeCompare(b.titleKo || '', 'ko'));
     const placed = isCur ? placedLectureIdSet() : new Set();
+    // 부스 등급(현재 행사만 — 등급은 행사별 참여사 데이터) · 강의배정 종류 분류/정렬
+    const gOpt = isCur ? gradeOptionsFor(list) : { items: [], none: 0 };
+    const tOpt = typeOptionsFor(list);
+    const gEl = document.getElementById('qpGrade');
+    if (gEl) gEl.style.display = isCur ? '' : 'none';
+    const qpGradeSel = fillSelectKeep(gEl, '전체 등급', gOpt.items, '등급 미지정', gOpt.none > 0);
+    const qpTypeSel = fillSelectKeep(document.getElementById('qpType'), '전체 종류', tOpt.items, '종류 미지정', tOpt.none > 0);
+    const qpSortEl = document.getElementById('qpSort');
+    list = applyGradeTypeFilter(list, qpGradeSel, qpTypeSel, isCur);
     if (q) list = list.filter(l => {
         const hay = [l.titleKo, l.titleEn, ...(l.tags || []), ...(l.categories || []), ...(l.types || []),
         ...((l.speakers || []).map(s => s.nameKo + ' ' + s.nameEn)), l.partnerKo, l.productKo].join(' ').toLowerCase();
         return hay.includes(q);
     });
+    const qpCmp = gradeTypeComparator(qpSortEl ? qpSortEl.value : '', isCur);
+    if (qpCmp) list.sort(qpCmp);
     const foot = document.getElementById('qpFoot');
     if (foot) foot.innerHTML = isCur
         ? `강의 <b>${list.length}</b>개 · <span class="dim">행을 세션으로 드래그해 배치</span>`
@@ -2333,6 +2437,7 @@ function renderQuickList() {
         return `<div class="qp-row${isPlaced ? ' placed' : ''}" ${isCur ? `draggable="true" data-pool="${escapeHtml(l.id)}"` : ''} title="${escapeHtml(l.titleKo || '')}">
             <div class="qp-row-main">
                 <div class="qp-title">${escapeHtml(l.titleKo || '(제목 없음)')} <span class="qp-dur">${l.duration || 0}분</span>${isPlaced ? ' <span class="qp-badge">배치됨</span>' : ''}</div>
+                ${(isCur && aiGradeOf(l)) || (l.types || []).length ? `<div class="qp-tags">${isCur ? gradeBadgeHtml(l) : ''}${(l.types || []).map(t => `<span class="chip type">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
                 <div class="qp-meta">${spk}${l.partnerKo ? ' · ' + escapeHtml(l.partnerKo) : ''}</div>
             </div>
             ${isCur ? '<span class="qp-grip" title="드래그해서 세션에 배치">⠿</span>' : ''}
