@@ -376,28 +376,39 @@ window.exportSpeakersBackup = function () {
 /* ------------------------------------------------------------
    룸 시간 자동 계산
    sessions/lectures를 order 순으로 정렬하고 시작·종료 시각을 누적 계산
-   반환: [{ id, name, order, _start, _end, _count, _total, lectures:[{...,_start,_end}] }]
+   세션 선택 필드 startTime("HH:MM")이 있으면 그 세션은 해당 시각에 고정(_fixed=true),
+   없으면 앞 세션 끝에 자동 연결. 고정 세션이 앞보다 이른 시각이어도 커서는 뒤로 가지 않는다.
+   반환: [{ id, name, order, _start, _end, _count, _total, _fixed, lectures:[{...,_start,_end}] }]
    ------------------------------------------------------------ */
+window.sessionFixedStart = function (session) {
+    const t = session && session.startTime;
+    if (typeof t !== 'string' || !/^\d{1,2}:\d{2}$/.test(t.trim())) return null;
+    return parseTime(t.trim());
+};
 window.computeRoom = function (room) {
     const base = parseTime(room && room.startTime ? room.startTime : '09:00');
     let cursor = base;
     const sessions = toOrderedArray(room && room.sessions);
     return sessions.map(session => {
         const lectures = toOrderedArray(session.lectures);
-        const sStart = cursor;
+        const fixed = sessionFixedStart(session);
+        const sStart = fixed != null ? fixed : cursor;
+        let c = sStart;
         const computedLectures = lectures.map(lec => {
-            const s = cursor;
+            const s = c;
             const dur = Number(lec.duration) || 0;
-            cursor += dur;
-            return { ...lec, _start: s, _end: cursor };
+            c += dur;
+            return { ...lec, _start: s, _end: c };
         });
+        cursor = Math.max(cursor, c);
         return {
             ...session,
             lectures: computedLectures,
             _start: sStart,
-            _end: cursor,
+            _end: c,
             _count: computedLectures.length,
-            _total: cursor - sStart
+            _total: c - sStart,
+            _fixed: fixed != null
         };
     });
 };

@@ -32,12 +32,17 @@
     function computeRoom(room) {
         let cursor = parseTime(room && room.startTime ? room.startTime : '09:00');
         return toArr(room && room.sessions).map(session => {
-            const sStart = cursor;
+            // 세션 startTime("HH:MM")이 있으면 그 시각에 고정, 없으면 앞 세션 끝에 연결 (커서는 뒤로 가지 않음)
+            const st = session && typeof session.startTime === 'string' ? session.startTime.trim() : '';
+            const fixed = /^\d{1,2}:\d{2}$/.test(st);
+            const sStart = fixed ? parseTime(st) : cursor;
+            let c = sStart;
             const lectures = toArr(session.lectures).map(lec => {
-                const s = cursor; cursor += (Number(lec.duration) || 0);
-                return Object.assign({}, lec, { _start: s, _end: cursor });
+                const s = c; c += (Number(lec.duration) || 0);
+                return Object.assign({}, lec, { _start: s, _end: c });
             });
-            return Object.assign({}, session, { lectures, _start: sStart, _end: cursor, _count: lectures.length });
+            cursor = Math.max(cursor, c);
+            return Object.assign({}, session, { lectures, _start: sStart, _end: c, _count: lectures.length, _fixed: fixed });
         });
     }
 

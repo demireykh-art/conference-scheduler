@@ -95,15 +95,19 @@
         var showNat = !!room.showNationality;
         var cursor = parseTime(room && room.startTime ? room.startTime : '09:00');
         var sessions = toArr(room && room.sessions).map(function (session) {
-            var sStart = cursor;
+            // 세션 startTime("HH:MM")이 있으면 그 시각에 고정, 없으면 앞 세션 끝에 연결 (커서는 뒤로 가지 않음)
+            var st = session && typeof session.startTime === 'string' ? session.startTime.trim() : '';
+            var fixed = /^\d{1,2}:\d{2}$/.test(st);
+            var sStart = fixed ? parseTime(st) : cursor;
+            var c = sStart;
             var lectures = toArr(session.lectures).map(function (lec) {
-                var s = cursor;
-                cursor += (Number(lec.duration) || 0);
+                var s = c;
+                c += (Number(lec.duration) || 0);
                 var type = lec.isBreak ? 'break' : (lec.isPanel ? 'panel' : 'lecture');
                 return {
                     id: lec.id || '',              // 이 강의 슬롯의 고유 id (관심강의/내 스케줄 담기 저장용, 행사 내 유일)
                     lectureId: lec.lectureId || '', // 강의 원본 id (같은 강의가 여러 곳 배치된 경우 그룹화용, 참고)
-                    start: fmt(s), end: fmt(cursor), duration: Number(lec.duration) || 0,
+                    start: fmt(s), end: fmt(c), duration: Number(lec.duration) || 0,
                     type: type,   // 'lecture' | 'break' | 'panel'
                     title: lec.titleKo != null ? lec.titleKo : (lec.title || ''),
                     titleEn: lec.titleEn != null ? lec.titleEn : (lec.subtitle || ''),
@@ -112,9 +116,10 @@
                     // 주의: 파트너사(회사)·제품 정보는 공개 피드에서 의도적으로 제외
                 };
             });
+            cursor = Math.max(cursor, c);
             return {
                 name: session.name || '', nameEn: session.nameEn || '',
-                start: fmt(sStart), end: fmt(cursor),
+                start: fmt(sStart), end: fmt(c),
                 moderators: normMods(session, speakerMap, showNat),
                 lectures: lectures
             };

@@ -2022,6 +2022,7 @@ body.view-blocked .main-body { display: none !important; }
 .place-row.ai-row.is-top { border-color: #b9a9ef; box-shadow: 0 2px 10px rgba(91, 63, 196, .12); }
 .place-row.ai-row.has-conflict { border-color: #f3c1bb; background: #fffafa; }
 .place-row .p-conflict { margin-top: 5px; font-size: 0.76rem; color: #c0392b; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.badge-fixed-start { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #fff4d6; color: #8a5a00; border: 1px solid #f1d58a; font-size: 0.74rem; font-weight: 600; white-space: nowrap; }
 .session-concept { font-size: 0.8rem; color: #6a47c9; margin-top: 4px; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
     .ai-toggle-btn { order: -1; padding: 9px 12px; font-size: 0.86rem; }

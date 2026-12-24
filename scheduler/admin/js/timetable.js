@@ -502,7 +502,8 @@ function roomTailLabel(roomId) {
     const parts = [room.name || '룸'];
     if (room.date) parts.push(room.date);
     const ss = computeRoom(room);
-    const end = ss.length ? ss[ss.length - 1]._end : parseTime(room.startTime || '09:00');
+    // 고정 시작시간 세션이 있으면 마지막 세션이 가장 늦게 끝나지 않을 수 있음 → 가장 늦은 _end
+    const end = ss.length ? Math.max(...ss.map(x => x._end)) : parseTime(room.startTime || '09:00');
     parts.push(`${formatTime(end)}~`);
     return parts.join(' · ');
 }
@@ -672,6 +673,7 @@ window.duplicateRoom = function () {
         if (scMods.length) sc.moderators = scMods.map(m => ({ ...m }));
         if (s.lang) sc.lang = s.lang;
         if (s.langExcluded) sc.langExcluded = true;
+        if (sessionFixedStart(s) != null) sc.startTime = s.startTime.trim();   // 📌 고정 시작시간 유지
         const lects = toOrderedArray(s.lectures);
         if (lects.length) {
             sc.lectures = {};
@@ -1296,7 +1298,9 @@ function renderSessionBlock(roomId, s) {
             <span class="grip" title="드래그하여 순서 변경">⋮⋮</span>
             <div>
                 <h3 class="session-title">${escapeHtml(s.name || '(세션)')}</h3>
-                <div class="session-sub">${range} · ${s._count}건 · 총 ${s._total}분</div>
+                <div class="session-sub">${range} · ${s._count}건 · 총 ${s._total}분${s._fixed ? `
+                    <span class="badge-fixed-start" title="이 세션은 지정 시각에 고정되어 있습니다 (앞 세션과 무관)">📌 고정 ${formatTime(s._start)}</span>
+                    <button type="button" class="txt-btn" onclick="clearSessionStartTime('${roomId}','${s.id}')" title="고정 해제 — 앞 세션 끝에 자동 연결">고정 해제</button>` : ''}</div>
                 ${s.conceptMemo ? `<div class="session-concept" title="세션 컨셉 메모 (✨ AI 추천에 반영)">💡 ${escapeHtml(s.conceptMemo)}</div>` : ''}
                 ${modHtml}
                 ${langCtrl}
@@ -1649,6 +1653,7 @@ window.openSessionModal = function () {
     editingSession = { roomId: CURRENT_ROOM };
     document.getElementById('sessionModalTitle').textContent = '세션 추가';
     document.getElementById('sessionName').value = '';
+    document.getElementById('sessionStartTime').value = '';
     document.getElementById('sessionNameEn').value = '';
     document.getElementById('sessionConceptMemo').value = '';
     document.getElementById('modInput').value = '';
@@ -1664,6 +1669,7 @@ window.editSession = function (roomId, sessionId) {
     document.getElementById('sessionName').value = s.name || '';
     document.getElementById('sessionNameEn').value = s.nameEn || '';
     document.getElementById('sessionConceptMemo').value = s.conceptMemo || '';
+    document.getElementById('sessionStartTime').value = sessionFixedStart(s) != null ? formatTime(sessionFixedStart(s)) : '';
     document.getElementById('modInput').value = '';
     moderatorDrafts = sessionModArr(s).map(m => ({ id: m.id || '', nameKo: m.nameKo || '', nameEn: m.nameEn || '', affiliationKo: m.affiliationKo || '' }));
     renderModChosen();
@@ -1691,16 +1697,20 @@ window.saveSession = function () {
     if (!name) { Toast.warning('세션 이름을 입력하세요.'); return; }
     const nameEn = document.getElementById('sessionNameEn').value.trim();
     const conceptMemo = document.getElementById('sessionConceptMemo').value.trim();
+    const stRaw = document.getElementById('sessionStartTime').value.trim();   // "HH:MM" 또는 '' (비우면 자동 연결)
+    if (stRaw && !/^\d{1,2}:\d{2}$/.test(stRaw)) { Toast.warning('시작시간 형식이 올바르지 않습니다. (HH:MM)'); return; }
+    const startTime = stRaw ? formatTime(parseTime(stRaw)) : '';
     const { roomId, sessionId } = editingSession;
     const mods = (moderatorDrafts || []).filter(Boolean).slice(0, 2).map(d => ({
         id: d.id || '', nameKo: d.nameKo || '', nameEn: d.nameEn || '', affiliationKo: d.affiliationKo || ''
     }));
-    const modSummary = mods.length ? ` (사회자: ${mods.map(m => m.nameKo || m.nameEn).join(', ')})` : '';
+    const modSummary = (mods.length ? ` (사회자: ${mods.map(m => m.nameKo || m.nameEn).join(', ')})` : '') + (startTime ? ` (📌 ${startTime} 고정)` : '');
     if (sessionId) {
         const updates = {};
         updates[`rooms/${roomId}/sessions/${sessionId}/name`] = name;
         updates[`rooms/${roomId}/sessions/${sessionId}/nameEn`] = nameEn || null;
         updates[`rooms/${roomId}/sessions/${sessionId}/conceptMemo`] = conceptMemo || null;   // ✨ AI 추천 세션 컨셉 메모
+        updates[`rooms/${roomId}/sessions/${sessionId}/startTime`] = startTime || null;       // 📌 고정 시작시간 (null=자동 연결)
         updates[`rooms/${roomId}/sessions/${sessionId}/moderators`] = mods.length ? mods : null;   // null이면 제거
         updates[`rooms/${roomId}/sessions/${sessionId}/moderator`] = null;   // 구 단일 필드 제거(호환)
         confRef().update(updates)
@@ -1716,6 +1726,7 @@ window.saveSession = function () {
         const data = { name, order: sessions.length };
         if (nameEn) data.nameEn = nameEn;
         if (conceptMemo) data.conceptMemo = conceptMemo;
+        if (startTime) data.startTime = startTime;
         if (mods.length) data.moderators = mods;
         const cloc = roomTailLabel(roomId);   // 쓰기 전에 새 세션 시작 위치 계산
         confRef().child(`rooms/${roomId}/sessions/${id}`).set(data)
@@ -1736,6 +1747,20 @@ window.deleteSession = async function (roomId, sessionId) {
         logActivity('delete', 'session', `${dloc ? dloc + ' — ' : ''}세션 "${s ? s.name : ''}" 삭제`, { confId: CONF_ID, confTitle: ctitle(), entityId: sessionId });
         Toast.success('삭제되었습니다.');
     });
+};
+// 📌 세션 고정 시작시간 해제 → 앞 세션 끝에 자동 연결
+window.clearSessionStartTime = function (roomId, sessionId) {
+    if (!AdminAuth.requireEdit()) return;
+    const s = CONF.rooms[roomId] && CONF.rooms[roomId].sessions && CONF.rooms[roomId].sessions[sessionId];
+    if (!s) return;
+    const prev = s.startTime || '';
+    confRef().child(`rooms/${roomId}/sessions/${sessionId}/startTime`).remove()
+        .then(() => {
+            const loc = sessLocLabel(roomId, sessionId);
+            logActivity('update', 'session', `${loc ? loc + ' — ' : ''}세션 "${s.name || ''}" 시작시간 고정 해제 (${prev} → 자동 연결)`, { confId: CONF_ID, confTitle: ctitle(), entityId: sessionId });
+            Toast.success('고정을 해제했습니다. 앞 세션 끝에 자동 연결됩니다.');
+        })
+        .catch(e => Toast.error('해제 실패: ' + e.message));
 };
 function persistSessionOrder(roomId, ids) {
     if (!AdminAuth.requireEdit()) return;
@@ -3014,7 +3039,7 @@ function rebuildRoomLecturesFromDOM(roomId, movedLecId) {
         .catch(e => Toast.error('이동 저장 실패: ' + e.message));
 }
 // 드래그 후 DOM 순서를 기준으로 옮긴 강의의 위치(룸·날짜·시간·세션) 계산.
-// computeRoom과 동일하게 room.startTime부터 세션·강의를 누적한다.
+// computeRoom과 동일하게 room.startTime부터 세션·강의를 누적한다. (📌 고정 시작시간 세션은 그 시각부터, 커서는 뒤로 가지 않음)
 function movedLecLocFromDOM(roomId, domBySession, lecById, lecId) {
     const room = getRoom(roomId);
     if (!room) return '';
@@ -3022,11 +3047,14 @@ function movedLecLocFromDOM(roomId, domBySession, lecById, lecId) {
     let found = null, foundSess = '';
     toOrderedArray(room.sessions).forEach(s => {
         const ids = domBySession[s.id] || toOrderedArray(s.lectures).map(l => l.id);
+        const fx = sessionFixedStart(s);
+        let c = fx != null ? fx : cursor;
         ids.forEach(lid => {
             const dur = Number((lecById[lid] || {}).duration) || 0;
-            const start = cursor; cursor += dur;
-            if (lid === lecId) { found = { start, end: cursor }; foundSess = s.name || ''; }
+            const start = c; c += dur;
+            if (lid === lecId) { found = { start, end: c }; foundSess = s.name || ''; }
         });
+        cursor = Math.max(cursor, c);
     });
     if (!found) return '';
     const parts = [room.name || '룸'];
