@@ -255,6 +255,19 @@
         </div>
     </div>
 
+    <!-- ================= 📌 세션 공백·겹침 해결 다이얼로그 (저장을 막지 않음) ================= -->
+    <div class="modal-overlay" id="gapModal">
+        <div class="modal" style="max-width:440px">
+            <h3 id="gapModalTitle">⚠ 세션 시간 경고</h3>
+            <div id="gapModalBody" class="gap-body"></div>
+            <div class="modal-actions gap-actions">
+                <button class="btn" onclick="gapKeep()" title="아무것도 바꾸지 않음 (경고 표시만 유지)">그대로 유지</button>
+                <button class="btn" id="gapUnfixBtn" onclick="gapUnfix()">고정 해제 (자동 연결)</button>
+                <button class="btn btn-primary" id="gapPullBtn" onclick="gapPull()">앞 세션 끝으로 당기기</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ================= 강의 이동 모달 ================= -->
     <div class="modal-overlay" id="moveModal">
         <div class="modal" style="max-width:360px">

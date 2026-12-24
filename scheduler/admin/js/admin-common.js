@@ -414,6 +414,37 @@ window.computeRoom = function (room) {
 };
 
 /* ------------------------------------------------------------
+   📌 세션 공백·겹침 감지 (computeRoom 결과 기반, 표시 전용 — 저장/배치를 막지 않음)
+   - 기준 prevEnd = 앞 세션들 중 가장 늦은 _end (고정 세션이 앞보다 이른 경우까지 포함)
+   - prevEnd < _start → gap(공백), prevEnd > _start → overlap(겹침)
+   - 앞쪽 빈 구간 예외: 앞에 강의가 있는 세션이 하나도 없으면(룸 시작~첫 고정 세션) 경고 없음
+   - 강의 없는(총 0분) 세션은 경고 대상 아님. startTime 없는 룸은 항상 0건
+   반환: { list:[{ sessionId, sessionName, prevId, prevName, prevEnd, start, type, minutes, gapBefore, overlapBefore, fixed, message }], bySession:{id:w} }
+   ------------------------------------------------------------ */
+window.computeRoomWarnings = function (room, computed) {
+    const ss = computed || computeRoom(room);
+    const list = [], bySession = {};
+    let prevEnd = null, prevId = '', prevName = '', hasContent = false;
+    ss.forEach(s => {
+        if (hasContent && s._total > 0 && prevEnd != null && prevEnd !== s._start) {
+            const gap = prevEnd < s._start;
+            const minutes = Math.abs(s._start - prevEnd);
+            const a = Math.min(prevEnd, s._start), b = Math.max(prevEnd, s._start);
+            const w = {
+                sessionId: s.id, sessionName: s.name || '', prevId, prevName, prevEnd, start: s._start,
+                type: gap ? 'gap' : 'overlap', minutes,
+                gapBefore: gap ? minutes : 0, overlapBefore: gap ? 0 : minutes, fixed: !!s._fixed,
+                message: `${formatTime(a)}~${formatTime(b)} ${minutes}분 ${gap ? '공백' : '겹침'}`
+            };
+            list.push(w); bySession[s.id] = w;
+        }
+        if (s._total > 0) hasContent = true;
+        if (prevEnd == null || s._end >= prevEnd) { prevEnd = s._end; prevId = s.id; prevName = s.name || ''; }
+    });
+    return { list, bySession };
+};
+
+/* ------------------------------------------------------------
    행사 상태 계산 (예정 / 진행 / 종료)
    ------------------------------------------------------------ */
 window.confStatus = function (conf) {

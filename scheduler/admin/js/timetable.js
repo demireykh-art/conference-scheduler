@@ -775,6 +775,7 @@ window.saveBreak = function () {
         ? { isPanel: true, titleKo, titleEn, duration: dur, order }
         : { isBreak: true, titleKo, titleEn, duration: dur, order };
     const bloc = lecLocLabel(t.roomId, t.sessionId, dur);   // 쓰기 전에 위치 계산
+    armGapCheck(t.roomId);
     confRef().child(`rooms/${t.roomId}/sessions/${t.sessionId}/lectures/${uuid()}`).set(data)
         .then(() => {
             logActivity('create', 'lecture', `${bloc ? bloc + ' — ' : ''}${isPanel ? '패널' : '행사 항목'} "${titleKo || titleEn}" 추가`, { confId: CONF_ID, confTitle: ctitle(), entityId: t.sessionId });
@@ -1222,11 +1223,14 @@ function renderSessions() {
     setRoomSeen(room.id);   // 이 룸을 보고 있으므로 확인 처리
     const sessions = computeRoom(room);
     if (!sessions.length) {
+        ROOM_WARN = { list: [], bySession: {} };
         box.innerHTML = changeBar + `<div class="card empty-state">아직 세션이 없습니다.<br><b>+ 세션 추가</b>로 오전/점심/오후 등을 만드세요.</div>`;
         return;
     }
 
-    box.innerHTML = changeBar + sessions.map(s => renderSessionBlock(room.id, s)).join('');
+    ROOM_WARN = computeRoomWarnings(room, sessions);   // 📌 공백·겹침 감지 (표시 전용)
+    box.innerHTML = changeBar + renderGapBanner(room.id, ROOM_WARN) + sessions.map(s => renderSessionBlock(room.id, s)).join('');
+    gapAfterRender(room.id);   // 방금 한 편집으로 새 공백·겹침이 생겼으면 해결 다이얼로그
 
     // 세션 순서 드래그
     enableSort(box, '.session-block', 'data-session', ids => persistSessionOrder(room.id, ids), 'session');
@@ -1300,7 +1304,7 @@ function renderSessionBlock(roomId, s) {
                 <h3 class="session-title">${escapeHtml(s.name || '(세션)')}</h3>
                 <div class="session-sub">${range} · ${s._count}건 · 총 ${s._total}분${s._fixed ? `
                     <span class="badge-fixed-start" title="이 세션은 지정 시각에 고정되어 있습니다 (앞 세션과 무관)">📌 고정 ${formatTime(s._start)}</span>
-                    <button type="button" class="txt-btn" onclick="clearSessionStartTime('${roomId}','${s.id}')" title="고정 해제 — 앞 세션 끝에 자동 연결">고정 해제</button>` : ''}</div>
+                    <button type="button" class="txt-btn" onclick="clearSessionStartTime('${roomId}','${s.id}')" title="고정 해제 — 앞 세션 끝에 자동 연결">고정 해제</button>` : ''}${gapBadge(roomId, s.id)}</div>
                 ${s.conceptMemo ? `<div class="session-concept" title="세션 컨셉 메모 (✨ AI 추천에 반영)">💡 ${escapeHtml(s.conceptMemo)}</div>` : ''}
                 ${modHtml}
                 ${langCtrl}
@@ -1701,6 +1705,8 @@ window.saveSession = function () {
     if (stRaw && !/^\d{1,2}:\d{2}$/.test(stRaw)) { Toast.warning('시작시간 형식이 올바르지 않습니다. (HH:MM)'); return; }
     const startTime = stRaw ? formatTime(parseTime(stRaw)) : '';
     const { roomId, sessionId } = editingSession;
+    const prevSt = sessionId && CONF.rooms[roomId].sessions[sessionId] ? (CONF.rooms[roomId].sessions[sessionId].startTime || '') : '';
+    armGapCheck(roomId, startTime && startTime !== prevSt ? sessionId : null);   // 📌 고정 시각 입력·수정 → 공백·겹침 확인
     const mods = (moderatorDrafts || []).filter(Boolean).slice(0, 2).map(d => ({
         id: d.id || '', nameKo: d.nameKo || '', nameEn: d.nameEn || '', affiliationKo: d.affiliationKo || ''
     }));
@@ -1762,8 +1768,102 @@ window.clearSessionStartTime = function (roomId, sessionId) {
         })
         .catch(e => Toast.error('해제 실패: ' + e.message));
 };
+/* ---------- 📌 세션 공백·겹침 경고 + 예방/해결 다이얼로그 (표시 전용 — 저장·배치를 막지 않음) ---------- */
+var ROOM_WARN = { list: [], bySession: {} };
+var GAP_ARM = null;            // 편집 직전 경고 스냅샷 { roomId, t, keys, force }
+var GAP_DLG = null;            // 열린 다이얼로그 { roomId, sessionId }
+const GAP_IGNORED = new Set(); // "그대로 유지" 선택(이 탭에서만, 저장 안 함)
+function gapKey(roomId, w) { return `${roomId}:${w.sessionId}:${w.type}:${w.minutes}`; }
+function gapBadge(roomId, sid) {
+    const w = ROOM_WARN.bySession[sid];
+    if (!w) return '';
+    return ` <button type="button" class="badge-gap ${w.type}" onclick="openGapDialog('${roomId}','${sid}')" title="클릭하여 해결 방법 선택 (저장은 막지 않습니다)">⚠ ${w.message}</button>`;
+}
+function renderGapBanner(roomId, W) {
+    if (!W || !W.list.length) return '';
+    const nGap = W.list.filter(w => w.type === 'gap').length, nOv = W.list.length - nGap;
+    const f = W.list[0];
+    return `<div class="gap-banner" role="button" onclick="openGapDialog('${roomId}','${f.sessionId}')">
+        ⚠ 세션 시간 경고 <b>${W.list.length}건</b> (공백 ${nGap} · 겹침 ${nOv}) — 「${escapeHtml(f.sessionName || '(세션)')}」 ${f.message}
+        <span class="gap-banner-more">확인·해결 ›</span></div>`;
+}
+// 편집 직전에 호출: 쓰기 후 재렌더에서 새로 생긴 경고만 골라 다이얼로그를 띄운다
+function armGapCheck(roomId, forceSessionId) {
+    const room = getRoom(roomId);
+    if (!room) return;
+    const keys = new Set(computeRoomWarnings(room).list.filter(w => w.sessionId !== forceSessionId).map(w => gapKey(roomId, w)));
+    GAP_ARM = { roomId, t: Date.now(), keys, force: forceSessionId || null };
+}
+function gapAfterRender(roomId) {
+    if (GAP_DLG && GAP_DLG.roomId === roomId) refreshGapModal();
+    const a = GAP_ARM;
+    if (!a || a.roomId !== roomId) return;
+    if (Date.now() - a.t > 8000) { GAP_ARM = null; return; }
+    const fresh = ROOM_WARN.list.find(w => { const k = gapKey(roomId, w); return !a.keys.has(k) && (w.sessionId === a.force || !GAP_IGNORED.has(k)); });
+    if (fresh && !GAP_DLG) { GAP_ARM = null; setTimeout(() => openGapDialog(roomId, fresh.sessionId), 0); }
+}
+window.openGapDialog = function (roomId, sessionId) {
+    GAP_DLG = { roomId, sessionId };
+    if (refreshGapModal()) document.getElementById('gapModal').classList.add('open');
+};
+// 다이얼로그 내용 갱신 — 경고가 사라졌으면 닫는다. 열려 있으면 true
+function refreshGapModal() {
+    const g = GAP_DLG, room = g && getRoom(g.roomId);
+    const w = room && computeRoomWarnings(room).bySession[g.sessionId];
+    if (!w) { if (g && document.getElementById('gapModal').classList.contains('open')) Toast.success('공백·겹침이 해소되었습니다.'); closeGapModal(); return false; }
+    const gap = w.type === 'gap';
+    const now = w.fixed ? `📌 <b>${formatTime(w.start)}</b> 고정` : `<b>${formatTime(w.start)}</b> 시작`;
+    document.getElementById('gapModalTitle').textContent = gap ? '⚠ 세션 사이 공백' : '⚠ 세션 시간 겹침';
+    document.getElementById('gapModalBody').innerHTML = `
+        <div class="gap-sess">「${escapeHtml(w.sessionName || '(세션)')}」</div>
+        <div>${now} → 직전 세션 「${escapeHtml(w.prevName || '(세션)')}」 끝 <b>${formatTime(w.prevEnd)}</b></div>
+        <div class="gap-msg ${w.type}">${w.message}</div>
+        <div class="gap-hint">경고는 표시만 합니다. 중간 세션부터 먼저 짜는 중이면 <b>그대로 유지</b>를 눌러도 됩니다.</div>`;
+    document.getElementById('gapPullBtn').textContent = `앞 세션 끝으로 당기기 (${formatTime(w.start)} → ${formatTime(w.prevEnd)})`;
+    const ub = document.getElementById('gapUnfixBtn');
+    ub.disabled = !w.fixed;
+    ub.title = w.fixed ? '시작시간 고정을 지우고 앞 세션 끝에 자동 연결' : '고정 시작시간이 없는 세션입니다';
+    return true;
+}
+window.closeGapModal = function () {
+    GAP_DLG = null;
+    document.getElementById('gapModal').classList.remove('open');
+};
+// 그대로 유지(무시): 값 변경 없음 — 이 탭에서 같은 경고로 다시 띄우지 않음(배지·배너는 유지)
+window.gapKeep = function () {
+    const g = GAP_DLG, room = g && getRoom(g.roomId);
+    const w = room && computeRoomWarnings(room).bySession[g.sessionId];
+    if (w) GAP_IGNORED.add(gapKey(g.roomId, w));
+    closeGapModal();
+};
+// 앞 세션 끝으로 당기기: 이 세션의 startTime만 prevEnd(HH:MM)로 (겹침이면 뒤로 맞춤)
+window.gapPull = function () {
+    if (!AdminAuth.requireEdit()) return;
+    const g = GAP_DLG, room = g && getRoom(g.roomId);
+    const w = room && computeRoomWarnings(room).bySession[g.sessionId];
+    if (!w) { closeGapModal(); return; }
+    const from = formatTime(w.start), to = formatTime(w.prevEnd), { roomId, sessionId } = g;
+    GAP_DLG = null;   // 쓰기 후 재렌더에서 "해소" 토스트 중복 방지
+    confRef().child(`rooms/${roomId}/sessions/${sessionId}/startTime`).set(to)
+        .then(() => {
+            const loc = sessLocLabel(roomId, sessionId);
+            logActivity('update', 'session', `${loc ? loc + ' — ' : ''}세션 "${w.sessionName}" 시작시간 ${from} → ${to} (앞 세션 끝으로 당기기, ${w.message} 해소)`, { confId: CONF_ID, confTitle: ctitle(), entityId: sessionId });
+            Toast.success(`시작시간을 ${to}로 옮겼습니다.`);
+        })
+        .catch(e => Toast.error('변경 실패: ' + e.message));
+    document.getElementById('gapModal').classList.remove('open');
+};
+// 고정 해제(자동 연결 복귀): startTime 제거 (변경 로그는 clearSessionStartTime에서)
+window.gapUnfix = function () {
+    const g = GAP_DLG;
+    if (!g) return;
+    GAP_DLG = null;
+    document.getElementById('gapModal').classList.remove('open');
+    clearSessionStartTime(g.roomId, g.sessionId);
+};
 function persistSessionOrder(roomId, ids) {
     if (!AdminAuth.requireEdit()) return;
+    armGapCheck(roomId);
     const updates = {};
     ids.forEach((id, i) => updates[`rooms/${roomId}/sessions/${id}/order`] = i);
     confRef().update(updates);
@@ -2367,6 +2467,7 @@ async function doPlace(roomId, sessionId, pool) {
     };
     // 위치(룸·날짜·시간) 요약은 쓰기 전에 계산 — 쓰기 후엔 로컬 캐시가 이미 새 강의를 포함해 시작시각이 틀어짐
     const placeLoc = lecLocLabel(roomId, sessionId, data.duration);
+    armGapCheck(roomId);
     try {
         await confRef().child(`rooms/${roomId}/sessions/${sessionId}/lectures/${uuid()}`).set(data);
         (pool.speakers || []).forEach(s => { if (s && s.id) ensureConfSpeaker(s.id, '연자'); });
@@ -2796,6 +2897,7 @@ window.saveDuration = async function () {
     if (cur && !(await confirmSpecChange(cur, getRoom(roomId), dur))) return;   // 지정 시간과 다르면 경고
     const lectureId = cur && cur.lectureId;   // 강의 풀과 연결된 강의면 목록·다른 배치도 함께 반영
 
+    armGapCheck(roomId);
     const NOW = firebase.database.ServerValue.TIMESTAMP;
     const updates = {};
     updates[`rooms/${roomId}/sessions/${sessionId}/lectures/${lecId}/duration`] = dur;
@@ -2827,6 +2929,7 @@ window.deleteLecture = async function (roomId, sessionId, lecId) {
     const ok = await confirmDialog(`"${lec ? normalizeLecture(lec).titleKo : ''}" 강의를 삭제할까요?`, { danger: true, okText: '삭제' });
     if (!ok) return;
     const delLoc = curLecLocLabel(roomId, sessionId, lecId);   // 삭제 전에 위치 계산
+    armGapCheck(roomId);
     confRef().child(`rooms/${roomId}/sessions/${sessionId}/lectures/${lecId}`).remove()
         .then(() => {
             logActivity('delete', 'lecture', `${delLoc ? delLoc + ' — ' : ''}시간표 강의 "${lec ? normalizeLecture(lec).titleKo : ''}" 삭제`, { confId: CONF_ID, confTitle: ctitle(), entityId: lec && lec.lectureId ? lec.lectureId : lecId });
@@ -2840,6 +2943,7 @@ window.deleteLecture = async function (roomId, sessionId, lecId) {
 
 function persistLectureOrder(roomId, sessionId, ids) {
     if (!AdminAuth.requireEdit()) return;
+    armGapCheck(roomId);
     const updates = {};
     ids.forEach((id, i) => updates[`rooms/${roomId}/sessions/${sessionId}/lectures/${id}/order`] = i);
     confRef().update(updates);
@@ -2881,6 +2985,7 @@ window.confirmMove = async function () {
     const updates = {};
     updates[`rooms/${roomId}/sessions/${sessionId}/lectures/${lecId}`] = null;
     updates[`rooms/${toRoom}/sessions/${toSession}/lectures/${lecId}`] = moved;
+    armGapCheck(CURRENT_ROOM);
     confRef().update(updates).then(() => {
         if (roomId !== toRoom) logRoomChange({
             action: 'move', title: lecTitle,
@@ -3012,6 +3117,7 @@ function rebuildRoomLecturesFromDOM(roomId, movedLecId) {
     if (!AdminAuth.canEdit()) return;   // 뷰어면 무시(재렌더로 원복)
     const room = CONF.rooms[roomId];
     if (!room) return;
+    armGapCheck(roomId);
     // 강의 id → 원본 데이터
     const lecById = {};
     Object.values(room.sessions || {}).forEach(sess => {
