@@ -1,0 +1,36 @@
+/* AI 도우미 위젯 — 모든 규칙은 .aia- 로 시작 (기존 화면 스타일에 영향 없음) */
+.aia-fab { position: fixed; right: 18px; bottom: 22px; z-index: 900; width: 48px; height: 48px; border: none; border-radius: 50%; background: var(--side-bg, #171c26); color: #fff; font: 700 1.3rem/1 inherit; font-family: inherit; cursor: pointer; box-shadow: var(--shadow-md, 0 4px 16px rgba(16,24,40,.18)); }
+.aia-fab:hover { background: var(--side-active, #2b3446); }
+.aia-fab:focus-visible, .aia-panel button:focus-visible, .aia-panel a:focus-visible { outline: 3px solid var(--primary, #2f6fed); outline-offset: 2px; }
+/* 같은 자리에 이미 버튼이 있는 화면(시간표 빠른 배치·연자 일정 다음 중복)에서는 위로 올린다 */
+body:has(.qp-launcher) .aia-fab, body:has(.ss-fab) .aia-fab { bottom: 82px; }
+.aia-panel { position: fixed; right: 18px; bottom: 82px; z-index: 950; width: 380px; max-height: min(620px, calc(100dvh - 110px)); display: flex; flex-direction: column; background: var(--card-bg, #fff); color: var(--text, #1f2430); border: 1px solid var(--border, #e5e8ec); border-radius: 14px; box-shadow: 0 16px 44px rgba(16,24,40,.24); overflow: hidden; }
+.aia-panel[hidden], .aia-fab[hidden] { display: none; }
+body.aia-open .aia-fab, body.aia-open .qp-launcher, body.aia-open .ss-fab { visibility: hidden; }
+.aia-panel { bottom: 22px; }
+.aia-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 12px 16px; border-bottom: 1px solid var(--border, #e5e8ec); font-weight: 700; }
+.aia-close { width: 40px; height: 40px; border: none; background: none; font-size: 1.1rem; color: var(--text-dim, #6b7280); cursor: pointer; }
+.aia-log { flex: 1; min-height: 120px; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: .88rem; line-height: 1.55; }
+.aia-me { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--primary-soft, #e8f0fe); overflow-wrap: anywhere; }
+.aia-card { border: 1px solid var(--border, #e5e8ec); border-radius: var(--radius, 10px); padding: 12px; overflow-wrap: anywhere; }
+.aia-card h4 { margin: 0 0 2px; font-size: .92rem; }
+.aia-target { color: var(--text-dim, #6b7280); margin-bottom: 10px; }
+.aia-row { padding: 8px 0; border-top: 1px solid var(--border, #e5e8ec); }
+.aia-row b { display: block; font-size: .78rem; }
+.aia-old { color: var(--text-dim, #6b7280); }
+.aia-new { font-weight: 700; }
+.aia-card ul, .aia-card ol { margin: 8px 0; padding-left: 20px; }
+.aia-warn { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fff4e0; color: #7a4700; }
+.aia-err { color: #b4232a; }
+.aia-acts, .aia-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.aia-acts { justify-content: flex-end; align-items: center; }
+.aia-chip { border: 1px solid var(--border, #e5e8ec); background: #fff; color: inherit; border-radius: 999px; padding: 8px 12px; font: inherit; font-size: .82rem; cursor: pointer; text-align: left; }
+.aia-chip:hover { border-color: var(--primary, #2f6fed); }
+.aia-chip:disabled { opacity: .5; cursor: default; }
+.aia-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border, #e5e8ec); }
+.aia-form input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--border, #e5e8ec); border-radius: 8px; font: inherit; font-size: 16px; }
+@media (max-width: 600px) {
+    .aia-fab { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+    .aia-panel { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-height: 80dvh; }
+}
+@media print { .aia-fab, .aia-panel { display: none !important; } }

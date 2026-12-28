@@ -717,3 +717,20 @@ document.addEventListener('click', function (e) {
 })();
 
 console.log('✅ admin-common.js 로드 완료');
+
+/* ------------------------------------------------------------
+   AI 도우미 위젯 — 사이드바가 있는 관리자 화면에만 1회 로드
+   (공개 제출 페이지에는 #sidebarMount 가 없어 뜨지 않는다)
+   ------------------------------------------------------------ */
+window.addEventListener('load', function () {
+    if (!document.getElementById('sidebarMount') || !window.AdminAuth || window.top !== window.self) return;
+    const v = '?v=' + encodeURIComponent(window.APP_VERSION || '');
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = 'css/ai-assistant-widget.css' + v;
+    document.head.appendChild(css);
+    ['js/ai-faq.js', 'js/ai-assistant-widget.js'].forEach(src => {
+        const s = document.createElement('script');
+        s.src = src + v; s.async = false;   // 순서 보장
+        document.body.appendChild(s);
+    });
+});

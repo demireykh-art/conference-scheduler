@@ -9,6 +9,11 @@
       "source": "functions-speaker",
       "codebase": "speaker",
       "runtime": "nodejs22"
+    },
+    {
+      "source": "functions-assistant",
+      "codebase": "assistant",
+      "runtime": "nodejs22"
     }
   ],
   "database": {
