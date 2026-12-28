@@ -1,6 +1,8 @@
 /**
  * speakers.js — 연자 관리 (마스터)
- * 데이터: /adminSpeakers/<id> = { nameKo, nameEn, affiliationKo, affiliationEn, order }
+ * 데이터: /adminSpeakers/<id> = { nameKo, nameEn, affiliationKo, affiliationEn, order, manualHistory:[{title,year}] }
+ *         /adminConferences/<cid>/speakerAttendance/<id> = { status: yes|no|tbd, updatedAt }  (참석 여부)
+ * 점수·참석 계산 규칙은 speaker-participation.js
  */
 
 const SPK_ROOT = database.ref('/adminSpeakers');
@@ -9,6 +11,12 @@ let SPK_EDIT_ID = null;
 let SPK_SEARCH = '';
 let SPK_SORT = 'nameAsc';
 let spkPhotoData = '';   // 업로드한 사진 data URL
+let CONFS = [];          // 참여 점수·참석 여부 계산용 행사 [{id,title,startDate,endDate,lecturePool,rooms,confSpeakers,speakerAttendance,_m}]
+let CONFS_STATE = 'loading';   // loading | ready | error
+let ATT_CONF_ID = '';    // 참석 여부를 보는 행사
+let ATT_FILTER = '';     // '' | yes | no | tbd
+let ATT_REF = null;
+let spkHistory = [];     // 수정 모달의 이전 행사 참여 이력(수동) 초안
 
 document.getElementById('sidebarMount').innerHTML = renderSidebar('speakers');
 
@@ -28,11 +36,80 @@ SPK_ROOT.on('value', snap => {
     SPEAKERS = Contacts.merge(toOrderedArray(raw)
         .sort((a, b) => (a.nameKo || '').localeCompare(b.nameKo || '', 'ko')));
     SPK_LOADED = true;
+    indexConfs();
     updateContactsBtn();
     renderSpeakers();
     maybeSyncFromLectures();
 });
 if (window.AdminAuth && AdminAuth.onReady) AdminAuth.onReady(maybeSyncFromLectures);
+
+/* ------------------------------------------------------------
+   행사 데이터 경량 로드 — 포스터·지도 등 대용량을 빼고 참여 판정에 필요한 칸만 읽는다.
+   아래 자동 반영(syncSpeakersFromLectures)도 같은 결과를 쓴다. shallow 실패 시 전체 로드로 폴백.
+   ------------------------------------------------------------ */
+const CONF_FIELDS = ['title', 'startDate', 'endDate', 'lecturePool', 'rooms', 'confSpeakers', 'speakerAttendance'];
+function fetchConfs() {
+    const DB = (window.AppConfig && AppConfig.firebase && AppConfig.firebase.databaseURL) || '';
+    return fetch(DB + '/adminConferences.json?shallow=true&_=' + Date.now(), { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('shallow'); return r.json(); })
+        .then(keymap => Promise.all(Object.keys(keymap || {}).map(id =>
+            Promise.all(CONF_FIELDS.map(f => database.ref('/adminConferences/' + id + '/' + f).once('value').then(s => s.val())))
+                .then(v => { const o = { id }; CONF_FIELDS.forEach((f, i) => o[f] = v[i]); return o; }))))
+        .catch(() => database.ref('/adminConferences').once('value')
+            .then(s => Object.entries(s.val() || {}).map(([id, c]) => ({ ...c, id }))));
+}
+const CONFS_READY = fetchConfs();
+CONFS_READY.then(list => {
+    CONFS = list; CONFS_STATE = 'ready';
+    indexConfs(); initAttConf(); renderSpeakers();
+}).catch(e => {
+    CONFS_STATE = 'error'; renderSpeakers();
+    Toast.error('행사 참여 정보를 불러오지 못했습니다: ' + (e && e.message || e));
+});
+function indexConfs() {
+    const resolve = Participation.makeResolver(SPEAKERS);
+    CONFS.forEach(c => { c._m = Participation.confMembers(c, resolve); });
+}
+const attConf = () => CONFS.find(c => c.id === ATT_CONF_ID) || null;
+
+/* ---------- 다가오는 행사 참석 여부 ---------- */
+function initAttConf() {
+    const sel = document.getElementById('attConfSelect');
+    const { up, past } = Participation.orderConfs(CONFS, Participation.localToday());
+    const opt = c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title || '(제목 없음)')}${c.startDate ? ' · ' + escapeHtml(c.startDate) : ''}</option>`;
+    sel.innerHTML = (up.length ? `<optgroup label="다가오는 행사">${up.map(opt).join('')}</optgroup>` : '')
+        + (past.length ? `<optgroup label="지난 행사">${past.map(opt).join('')}</optgroup>` : '')
+        || '<option value="">(행사 없음)</option>';
+    selectAttConf((up[0] || past[0] || {}).id || '');
+}
+function selectAttConf(id) {
+    if (ATT_REF) ATT_REF.off();
+    ATT_REF = null; ATT_CONF_ID = id;
+    document.getElementById('attConfSelect').value = id;
+    if (!id) return;
+    // 다른 담당자가 바꾼 참석 여부도 바로 보이도록 선택한 행사만 구독
+    ATT_REF = database.ref('/adminConferences/' + id + '/speakerAttendance');
+    ATT_REF.on('value', snap => {
+        const c = CONFS.find(x => x.id === id); if (!c) return;
+        c.speakerAttendance = snap.val() || {};
+        renderSpeakers();
+    }, () => { });
+}
+window.onAttConfChange = function () { selectAttConf(document.getElementById('attConfSelect').value); renderSpeakers(); };
+window.onAttFilter = function () { ATT_FILTER = document.getElementById('attFilter').value; renderSpeakers(); };
+window.setAttendance = function (id, status) {
+    const c = attConf(), s = SPEAKERS.find(x => x.id === id);
+    if (!c || !s || !Participation.STATUS[status] || !AdminAuth.requireEdit()) { renderSpeakers(); return; }
+    const before = Participation.attendance(c, id).status;
+    return database.ref('/adminConferences/' + c.id + '/speakerAttendance/' + id)
+        .set({ status, updatedAt: firebase.database.ServerValue.TIMESTAMP })
+        .then(() => {
+            const L = Participation.STATUS, name = s.nameKo || s.nameEn || '';
+            logActivity('participate', 'speaker', `연자 "${name}" 참석 여부 ${L[before]} → ${L[status]}`, { confId: c.id, confTitle: c.title || '', entityId: id });
+            Toast.success(`${name}: ${L[status]} 저장`);
+        })
+        .catch(e => { Toast.error('참석 여부 저장 실패: ' + e.message); renderSpeakers(); });
+};
 
 /* ------------------------------------------------------------
    강의목록/사회자에 있는 사람을 연자 마스터에 자동 반영
@@ -48,8 +125,7 @@ function maybeSyncFromLectures() {
 }
 
 function syncSpeakersFromLectures() {
-    database.ref('/adminConferences').once('value').then(snap => {
-        const confs = snap.val() || {};
+    CONFS_READY.then(confs => {
         const byId = new Set(SPEAKERS.map(s => s.id));
         const byName = new Set();
         SPEAKERS.forEach(s => { [s.nameKo, s.nameEn].forEach(n => { const v = normSpkName(n); if (v) byName.add(v); }); });
@@ -71,7 +147,7 @@ function syncSpeakersFromLectures() {
             });
         };
 
-        Object.values(confs).forEach(conf => {
+        confs.forEach(conf => {
             // 강의 풀 연자
             Object.values(conf.lecturePool || {}).forEach(lec =>
                 (lec.speakers || []).forEach(consider));
@@ -135,22 +211,39 @@ function filteredSpeakers() {
             .some(v => (v || '').toLowerCase().includes(q)))
         : SPEAKERS.slice();
     if (SPK_ROLE) list = list.filter(s => matchRole(s, SPK_ROLE));
+    const c = attConf();
+    if (ATT_FILTER && c) list = list.filter(s => Participation.attendance(c, s.id).status === ATT_FILTER);
     return sortList(list, SPK_SORT, 'nameKo');
 }
 
 // 현재 필터(검색+구분) 명단을 엑셀로 내려받기
 window.exportSpeakersExcel = function () {
     if (typeof XLSX === 'undefined') { Toast.error('엑셀 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.'); return; }
+    if (CONFS_STATE === 'loading') { Toast.info('행사 참여 정보를 불러오는 중입니다. 잠시 후 다시 시도하세요.'); return; }
     const list = filteredSpeakers();
-    if (!list.length) { Toast.warning('내려받을 연자가 없습니다. (검색/구분 필터 확인)'); return; }
+    if (!list.length) { Toast.warning('내려받을 연자가 없습니다. (검색/구분/참석 필터 확인)'); return; }
     const roleText = s => [s.roleExec && 'ASLS 임원', s.roleAdvisor && 'ASLS 고문', s.roleAmb && '엠베서더', s.roleModerator && '좌장'].filter(Boolean).join(', ');
     const head = ['이름(국문)', '이름(영문)', '소속(국문)', '소속(영문)', '국적', 'ASLS 구분', '이메일', '휴대폰'];
+    // 기존 8열은 그대로 두고 뒤에만 추가 (기존 양식 호환). 행사 정보를 못 읽었으면 0점·미정으로 잘못 적지 않고 뺀다
+    const c = attConf(), today = Participation.localToday(), withScore = CONFS_STATE === 'ready';
+    if (withScore) head.push('참여 점수', '자동', '수동', '참여 행사');
+    if (c) head.push(`참석 여부 (${c.title || ''})`);
+    const extra = s => {
+        const out = [];
+        if (withScore) {
+            const p = Participation.score(s, CONFS, today);
+            out.push(p.total, p.auto.length, p.manual.length, [...p.auto, ...p.manual.map(historyLabel)].join(', '));
+        }
+        if (c) out.push(Participation.STATUS[Participation.attendance(c, s.id).status]);
+        return out;
+    };
     const rows = list.map(s => [
         s.nameKo || '', s.nameEn || '', s.affiliationKo || '', s.affiliationEn || '',
-        s.nationalityKo || s.nationalityEn || '', roleText(s), s.email || '', s.phone || ''
+        s.nationalityKo || s.nationalityEn || '', roleText(s), s.email || '', s.phone || '', ...extra(s)
     ]);
     const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
-    ws['!cols'] = [{ wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 16 }];
+    ws['!cols'] = [{ wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 16 },
+        ...(withScore ? [{ wch: 9 }, { wch: 6 }, { wch: 6 }, { wch: 40 }] : []), ...(c ? [{ wch: 24 }] : [])];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '연자');
     const tag = SPK_ROLE && SPK_ROLE_LABEL[SPK_ROLE] ? '_' + SPK_ROLE_LABEL[SPK_ROLE] : '';
@@ -170,26 +263,55 @@ function aslsBadges(s) {
     return h;
 }
 
+const historyLabel = h => h.year && !h.title.includes(h.year) ? `${h.title} (${h.year})` : h.title;
+
+// 참여 점수 — 1점 = 벽돌 1칸
+function scoreCell(s, today) {
+    if (CONFS_STATE !== 'ready') return `<span class="spk-dim">${CONFS_STATE === 'error' ? '불러오기 실패' : '…'}</span>`;
+    const p = Participation.score(s, CONFS, today);
+    const tip = [`총 ${p.total}점 (자동 ${p.auto.length} + 수동 ${p.manual.length})`,
+        ...p.auto.map(x => '· ' + x), ...p.manual.map(h => '· ' + historyLabel(h) + ' [수동]'),
+        ...(p.upcoming.length ? [`예정(점수 미포함): ${p.upcoming.join(', ')}`] : [])].join('\n');
+    return `<div class="brick-row" title="${escapeHtml(tip)}">
+        <div class="brick-bar" aria-hidden="true">${'<i></i>'.repeat(p.total)}</div><b class="${p.total ? '' : 'spk-dim'}">${p.total}</b></div>`;
+}
+function attCell(s, c) {
+    if (!c) return `<span class="spk-dim">${CONFS_STATE === 'loading' ? '…' : '-'}</span>`;
+    const a = Participation.attendance(c, s.id);
+    const note = a.status === 'no' && a.assigned ? '<span class="att-note warn">강의·좌장 배정 있음</span>'
+        : a.auto ? '<span class="att-note" title="강의·좌장·행사 연자 목록에 있어 참여로 표시 (직접 고르면 그 값으로 저장)">자동</span>' : '';
+    return `<select class="att-select att-${a.status}" aria-label="${escapeHtml((s.nameKo || s.nameEn || '') + ' 참석 여부')}" onchange="setAttendance('${s.id}', this.value)">
+        ${Object.entries(Participation.STATUS).map(([k, l]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${l}</option>`).join('')}
+    </select>${note}`;
+}
+
 function renderSpeakers() {
     document.getElementById('spkCount').textContent = SPEAKERS.length;
     const list = filteredSpeakers();
     const shown = document.getElementById('spkShownCount');
     if (shown) shown.textContent = list.length;
 
+    const c = attConf(), today = Participation.localToday();
+    document.getElementById('attHeadConf').textContent = c ? (c.title || '(제목 없음)') : '';
+    const n = { yes: 0, no: 0, tbd: 0 };
+    if (c) SPEAKERS.forEach(s => { n[Participation.attendance(c, s.id).status]++; });
+    document.getElementById('attSummary').textContent = c ? `참여 ${n.yes} · 불참 ${n.no} · 미정 ${n.tbd}` : '';
+
     const body = document.getElementById('spkBody');
     if (!list.length) {
-        body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:40px">
-            ${SPEAKERS.length ? '검색/구분 필터 결과가 없습니다.' : '등록된 연자가 없습니다. <b>+ 연자 등록</b>으로 추가하세요.'}</td></tr>`;
+        body.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">
+            ${SPEAKERS.length ? '검색/구분/참석 필터 결과가 없습니다.' : '등록된 연자가 없습니다. <b>+ 연자 등록</b>으로 추가하세요.'}</td></tr>`;
         return;
     }
+    const pair = (ko, en) => `<span>${escapeHtml(ko || '-')}</span>${en ? `<span class="en">${escapeHtml(en)}</span>` : ''}`;
     body.innerHTML = list.map(s => `
         <tr>
-            <td data-label="연자"><div style="display:flex;align-items:center;gap:9px">${speakerAvatar(s, 32)}<b>${escapeHtml(s.nameKo || '')}</b></div></td>
-            <td data-label="영문명" class="en">${escapeHtml(s.nameEn || '-')}</td>
-            <td data-label="소속">${escapeHtml(s.affiliationKo || '-')}</td>
-            <td data-label="소속(영문)" class="en">${escapeHtml(s.affiliationEn || '-')}</td>
+            <td data-label="연자"><div class="spk-cell">${speakerAvatar(s, 36)}
+                <div class="spk-lines"><div class="spk-l1">${pair(s.nameKo, s.nameEn)}</div><div class="spk-l2">${pair(s.affiliationKo, s.affiliationEn)}</div></div></div></td>
             <td data-label="국적">${escapeHtml(s.nationalityKo || s.nationalityEn || '-')}</td>
-            <td data-label="구분">${aslsBadges(s) || '<span style="color:var(--text-dim)">-</span>'}</td>
+            <td data-label="구분">${aslsBadges(s) || '<span class="spk-dim">-</span>'}</td>
+            <td data-label="참여 점수">${scoreCell(s, today)}</td>
+            <td data-label="참석 여부">${attCell(s, c)}</td>
             <td data-label="관리">
                 <div class="row-actions">
                     <button class="btn btn-sm" onclick="editSpeaker('${s.id}')">수정</button>
@@ -198,6 +320,47 @@ function renderSpeakers() {
             </td>
         </tr>`).join('');
 }
+
+/* ---------- 이전 행사 참여 이력 (수동) — 모달 초안, [저장]을 눌러야 반영 ---------- */
+function setHistoryDraft(h) {
+    spkHistory = Participation.cleanHistory(h);
+    document.getElementById('spkHistTitle').value = '';
+    document.getElementById('spkHistYear').value = '';
+    renderHistory();
+}
+function renderHistory() {
+    document.getElementById('spkHistList').innerHTML = spkHistory.map((h, i) =>
+        `<span class="hist-chip">${escapeHtml(historyLabel(h))}<button type="button" aria-label="삭제" onclick="removeSpkHistory(${i})">✕</button></span>`).join('')
+        || '<span class="spk-dim" style="font-size:0.78rem">추가한 이력이 없습니다.</span>';
+    const s = { id: SPK_EDIT_ID || '', manualHistory: spkHistory };
+    const info = document.getElementById('spkHistInfo');
+    if (CONFS_STATE !== 'ready') { info.textContent = ''; return; }
+    const p = Participation.score(s, CONFS, Participation.localToday());
+    const dup = spkHistory.length - p.manual.length;
+    info.textContent = `총 ${p.total}점 (자동 ${p.auto.length} + 수동 ${p.manual.length})`
+        + (p.auto.length ? ` · 자동 감지: ${p.auto.join(', ')}` : '')
+        + (dup ? ` · 자동 감지와 겹치는 ${dup}건은 한 번만 계산` : '');
+}
+// 입력칸 내용을 초안에 추가. 비어 있으면 그대로 통과(true), 잘못된 값이면 false
+function takeHistoryInput() {
+    const tEl = document.getElementById('spkHistTitle'), yEl = document.getElementById('spkHistYear');
+    const title = tEl.value.trim(), year = yEl.value.trim();
+    if (!title) {
+        if (year) { Toast.warning('이전 행사명을 입력하세요.'); return false; }
+        return true;
+    }
+    if (year && !/^(19|20)\d{2}$/.test(year)) { Toast.warning('연도는 4자리로 입력하세요. (예: 2024)'); return false; }
+    const next = Participation.cleanHistory([...spkHistory, { title, year }]);
+    if (next.length === spkHistory.length) Toast.info('이미 추가한 행사입니다.');
+    spkHistory = next; tEl.value = ''; yEl.value = '';
+    renderHistory();
+    return true;
+}
+window.addSpkHistory = function () {
+    if (!document.getElementById('spkHistTitle').value.trim()) { Toast.warning('이전 행사명을 입력하세요.'); return; }
+    if (takeHistoryInput()) document.getElementById('spkHistTitle').focus();
+};
+window.removeSpkHistory = function (i) { spkHistory.splice(i, 1); renderHistory(); };
 
 window.openSpeakerModal = function () {
     if (!AdminAuth.requireEdit()) return;
@@ -208,6 +371,7 @@ window.openSpeakerModal = function () {
     document.getElementById('spkRoleAdvisor').checked = false;
     document.getElementById('spkRoleAmb').checked = false;
     document.getElementById('spkRoleModerator').checked = false;
+    setHistoryDraft([]);
     spkPhotoData = '';
     document.getElementById('spkPhotoFile').value = '';
     refreshSpkPhotoPreview();
@@ -234,6 +398,7 @@ window.editSpeaker = function (id) {
     document.getElementById('spkRoleAdvisor').checked = !!s.roleAdvisor;
     document.getElementById('spkRoleAmb').checked = !!s.roleAmb;
     document.getElementById('spkRoleModerator').checked = !!s.roleModerator;
+    setHistoryDraft(s.manualHistory);
     spkPhotoData = s.photoURL || s.photo || '';
     document.getElementById('spkPhotoFile').value = '';
     refreshSpkPhotoPreview();
@@ -253,6 +418,8 @@ async function doSaveSpeaker(closeAfter) {
     const dup = SPEAKERS.find(s => s.id !== SPK_EDIT_ID
         && (s.nameKo || '').trim() === nameKo && (s.affiliationKo || '').trim() === affKo);
     if (dup) { Toast.warning('이미 같은 이름·소속의 연자가 등록되어 있습니다.'); return Promise.reject(new Error('중복')); }
+
+    if (!takeHistoryInput()) return Promise.reject(new Error('이전 행사 입력 오류'));   // [추가]를 안 누른 입력도 함께 저장
 
     const sid = SPK_EDIT_ID || uuid();
 
@@ -285,6 +452,7 @@ async function doSaveSpeaker(closeAfter) {
         roleAmb: document.getElementById('spkRoleAmb').checked,
         roleModerator: document.getElementById('spkRoleModerator').checked,
         photoURL: photoURL,       // Storage 다운로드 URL(공개 사진)
+        manualHistory: spkHistory.length ? spkHistory.slice() : null,   // 이전 행사 참여 이력(수동)
         photo: photoLegacy,       // null이면 레거시 base64 제거(용량 절감)
         updatedAt: firebase.database.ServerValue.TIMESTAMP
     };

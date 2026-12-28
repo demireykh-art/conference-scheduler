@@ -218,6 +218,18 @@ async function repointAll(loserId, keepId, keep) {
     }
 }
 
+// 이전 행사 이력(수동)·행사별 참석 여부를 대표 연자로 옮김 (대표에 이미 있는 값이 우선)
+async function moveParticipation(loserId, keepId) {
+    const hist = async id => (await SPK_ROOT.child(id + '/manualHistory').once('value')).val();
+    const lost = Participation.cleanHistory(await hist(loserId));
+    if (lost.length) await SPK_ROOT.child(keepId + '/manualHistory').set(Participation.cleanHistory([...Participation.cleanHistory(await hist(keepId)), ...lost]));
+    for (const c of CONFS_DATA) {
+        const ref = database.ref('/adminConferences/' + c.id + '/speakerAttendance');
+        const att = (await ref.once('value')).val() || {};
+        if (att[loserId]) await ref.update({ [keepId]: att[keepId] || att[loserId], [loserId]: null });
+    }
+}
+
 window.mergeGroup = async function (gi, keepId) {
     const g = GROUPS[gi]; if (!g) return;
     const keep = Masters.speaker(keepId); if (!keep) { Toast.error('대표 연자를 찾을 수 없습니다.'); return; }
@@ -232,6 +244,7 @@ window.mergeGroup = async function (gi, keepId) {
     try {
         for (const l of losers) {
             await repointAll(l.id, keepId, keep);
+            await moveParticipation(l.id, keepId);
             await SPK_ROOT.child(l.id).remove();
             logActivity('update', 'speaker', `중복 연자 통합: "${l.nameKo || l.nameEn}" → "${keep.nameKo || keep.nameEn}" (${usageCount(l.id)}건 재매칭)`, { entityId: keepId });
         }

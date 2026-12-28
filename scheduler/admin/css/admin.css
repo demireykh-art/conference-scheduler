@@ -2044,3 +2044,68 @@ body.view-blocked .main-body { display: none !important; }
 .gap-body .gap-hint { font-size: 0.76rem; color: var(--text-dim); }
 .gap-actions { flex-wrap: wrap; }
 .gap-actions .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ============================================================
+   전체 연자 리스트 — 2줄 통합·참여 점수(벽돌)·참석 여부
+   ============================================================ */
+.spk-dim { color: var(--text-dim); }
+.att-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 0.85rem; }
+.att-bar label { font-weight: 600; }
+.att-bar select { padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.84rem; background: #fff; color: var(--text); max-width: 100%; }
+.spk-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.spk-cell .spk-avatar { flex-shrink: 0; }
+.spk-lines { min-width: 0; flex: 1; }
+.spk-l1, .spk-l2 { display: flex; flex-wrap: wrap; gap: 0 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.spk-l1 { font-weight: 700; }
+.spk-l1 .en { font-weight: 500; color: var(--text-dim); }
+.spk-l2 { font-size: 0.78rem; }
+.spk-l2 .en { color: var(--text-dim); }
+/* 1점 = 벽돌 1칸, 칸 사이는 지그재그 금 */
+.brick-row { display: flex; align-items: center; gap: 8px; }
+.brick-row b { flex: none; }
+.brick-bar { display: flex; flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+.brick-bar i {
+    --l: 2px; --r: 2px;   /* 금이 파이는 깊이 — 양 끝은 반듯하게 */
+    flex: none; width: 15px; height: 14px; background: #c2603f;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    clip-path: polygon(0 0, calc(100% - var(--r)) 0, 100% 50%, calc(100% - var(--r)) 100%, 0 100%, var(--l) 50%);
+    margin-right: 1px;
+}
+.brick-bar i:first-child { --l: 0px; }
+.brick-bar i:last-child { --r: 0px; }
+.att-select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.82rem; font-weight: 600; background: #fff; color: var(--text-dim); }
+.att-select.att-yes { background: #e6f7ee; color: #0b7a3b; border-color: #b5e3c8; }
+.att-select.att-no { background: var(--danger-soft); color: #c2323a; border-color: #f3c1c3; }
+.att-note { margin-left: 6px; font-size: 0.7rem; color: var(--text-dim); white-space: nowrap; }
+.att-note.warn { display: block; margin: 3px 0 0; color: #b26a00; }
+#attHeadConf { display: block; font-weight: 500; font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; }
+.hist-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.hist-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 999px; background: #f1f3f5; font-size: 0.8rem; overflow-wrap: anywhere; }
+.hist-chip button { border: 0; background: none; color: var(--text-dim); padding: 2px 5px; }
+.hist-add { display: flex; gap: 8px; align-items: center; }
+.modal-field .hist-add #spkHistTitle { flex: 1; width: auto; min-width: 0; }
+.modal-field .hist-add #spkHistYear { flex: 0 0 70px; width: 70px; }
+@media (min-width: 641px) {
+    .spk-table { table-layout: fixed; min-width: 0; }
+    .spk-table th, .spk-table td { padding: 9px 10px; }
+    .spk-table .c-nat { width: 9%; }
+    .spk-table .c-asls { width: 12%; }
+    .spk-table .c-score { width: 16%; }
+    .spk-table .c-att { width: 17%; }
+    .spk-table .c-act { width: 124px; }
+    .spk-table .row-actions { gap: 4px; }
+    .spk-table .row-actions .btn { padding: 5px 9px; }
+    .spk-table .asls-badge { margin: 1px 2px 1px 0; }
+}
+@media (min-width: 641px) and (max-width: 1250px) {
+    .toolbar-row:has(#spkSearch) { flex-wrap: wrap; }
+}
+@media print {
+    body:has(.spk-table) .sidebar, body:has(.spk-table) .info-banner, body:has(.spk-table) .toolbar-row,
+    body:has(.spk-table) .mobile-menu-btn, body:has(.spk-table) .ss-fab { display: none !important; }
+    body:has(.spk-table) .admin-layout { display: block; }
+    body:has(.spk-table) .main-body { padding: 0; }
+    .spk-table .c-act, .spk-table td[data-label="관리"] { display: none; }
+    .spk-table tr { break-inside: avoid; }
+    .spk-table .att-select { appearance: none; -webkit-appearance: none; border: 0; padding: 0; background: none; }
+}
