@@ -285,6 +285,14 @@ function attCell(s, c) {
     </select>${note}`;
 }
 
+// 국문·영문 한 줄 표시 — 같은 값(대소문자·공백 차이 무시)이거나 한쪽만 있으면 1개만. 표시 전용(저장값·엑셀은 그대로)
+function pair(ko, en) {
+    const norm = v => String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+    const k = norm(ko), e = norm(en);
+    if (!k || !e || k === e) return `<span>${escapeHtml(k ? ko : e ? en : '-')}</span>`;
+    return `<span>${escapeHtml(ko)}</span><span class="en">${escapeHtml(en)}</span>`;
+}
+
 function renderSpeakers() {
     document.getElementById('spkCount').textContent = SPEAKERS.length;
     const list = filteredSpeakers();
@@ -303,7 +311,6 @@ function renderSpeakers() {
             ${SPEAKERS.length ? '검색/구분/참석 필터 결과가 없습니다.' : '등록된 연자가 없습니다. <b>+ 연자 등록</b>으로 추가하세요.'}</td></tr>`;
         return;
     }
-    const pair = (ko, en) => `<span>${escapeHtml(ko || '-')}</span>${en ? `<span class="en">${escapeHtml(en)}</span>` : ''}`;
     body.innerHTML = list.map(s => `
         <tr>
             <td data-label="연자"><div class="spk-cell">${speakerAvatar(s, 36)}
