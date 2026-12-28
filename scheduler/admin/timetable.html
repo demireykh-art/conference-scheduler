@@ -80,6 +80,7 @@
                 <!-- 세션 추가 -->
                 <div class="add-session-row" id="addSessionRow" style="display:none">
                     <button class="btn btn-dark" onclick="openSessionModal()">+ 세션/개회/휴식/점심/폐회 추가</button>
+                    <button class="btn btn-break" onclick="openBreakBlockModal()">+ 브레이크/휴식 추가</button>
                 </div>
 
                 <!-- 세션 목록 -->
@@ -251,6 +252,47 @@
             <div class="modal-actions">
                 <button class="btn" onclick="closeBreakModal()">취소</button>
                 <button class="btn btn-primary" onclick="saveBreak()">추가</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= ☕ 단독 브레이크/휴식 추가·수정 모달 ================= -->
+    <div class="modal-overlay" id="breakBlockModal">
+        <div class="modal" style="max-width:420px">
+            <h3 id="breakBlockTitle">브레이크/휴식 추가</h3>
+            <div class="modal-field">
+                <label>빠른 선택</label>
+                <div id="bbPresets" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+            </div>
+            <div class="modal-grid2">
+                <div class="modal-field">
+                    <label>제목</label>
+                    <input type="text" id="bbTitleKo" placeholder="예: Coffee Break">
+                </div>
+                <div class="modal-field">
+                    <label>제목 (영문) — 선택</label>
+                    <input type="text" id="bbTitleEn" placeholder="예: Coffee Break">
+                </div>
+            </div>
+            <div class="modal-grid2">
+                <div class="modal-field">
+                    <label>시간 (분)</label>
+                    <input type="number" id="bbDur" min="1" step="5">
+                </div>
+                <div class="modal-field">
+                    <label>📌 시작시간 고정 — 선택</label>
+                    <input type="time" id="bbStart" step="300">
+                </div>
+            </div>
+            <div class="modal-field" id="bbPosField">
+                <label>넣을 위치</label>
+                <select id="bbPos" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:0.86rem"></select>
+            </div>
+            <div style="font-size:0.74rem;color:var(--text-dim)">시작시간을 비우면 앞 세션이 끝나는 시각에 자동으로 이어집니다.</div>
+            <div class="modal-actions">
+                <button class="btn btn-sm" id="bbDetailBtn" style="margin-right:auto" onclick="openBreakBlockDetail()">좌장·메모 설정</button>
+                <button class="btn" onclick="closeBreakBlockModal()">취소</button>
+                <button class="btn btn-primary" id="bbSaveBtn" onclick="saveBreakBlock()">추가</button>
             </div>
         </div>
     </div>

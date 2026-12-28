@@ -784,6 +784,182 @@ window.saveBreak = function () {
         .catch(e => Toast.error('추가 실패: ' + e.message));
 };
 
+/* ---------- ☕ 단독 브레이크 블록 (휴식 항목 1건뿐인 세션 → 화면·PDF에서 1줄) ----------
+   저장 구조는 기존과 같은 "세션 + 행사 항목 1건"이다. 표시할 때만 합치므로 기존 데이터도 그대로 적용된다.
+   강의·패널이 하나라도 있거나, 항목이 2건 이상이거나, 좌장이 지정된 세션은 합치지 않는다. */
+const normTitle = v => String(v || '').toLowerCase().replace(/\s+/g, '');
+function isBreakTitle(v) { return /coffee|커피|\btea\b|\bbreak\b|브레이크|lunch|점심|중식|휴식/i.test(v || ''); }
+// 휴식을 뜻하는 말뿐인 제목인지 ("Coffee Break 2", "점심식사" → true / "Lunch with 학회장" → false)
+function isPlainBreakTitle(v) {
+    return isBreakTitle(v) && !String(v).toLowerCase()
+        .replace(/coffee|커피|\btea\b|\bbreak\b|브레이크|\blunch\b|\btime\b|점심|중식|휴식|식사|시간/g, '')
+        .replace(/[\s\d()\[\]·.,/&:~-]+/g, '');
+}
+// 단독 브레이크면 { lec, titleKo, titleEn }, 아니면 null. s = computeRoom() 결과의 세션
+function soloBreakOf(room, s) {
+    if (!s || (room && room.sessionless)) return null;
+    const lecs = s.lectures || [];
+    if (lecs.length !== 1 || sessionModArr(s).length) return null;
+    const l = lecs[0];
+    if (!l.isBreak || l.isPanel || l.lectureId || l.partnerId || (l.speakers || []).length) return null;
+    const own = { lec: l, titleKo: l.titleKo || '', titleEn: l.titleEn || '' };
+    const name = normTitle(s.name);
+    if (!name || name === normTitle(l.titleKo) || name === normTitle(l.titleEn)) return own;
+    const itemTitle = l.titleKo || l.titleEn;
+    if (!isBreakTitle(s.name) || !isBreakTitle(`${l.titleKo || ''} ${l.titleEn || ''}`)) return null;
+    if (isPlainBreakTitle(s.name)) return own;
+    // 세션 이름에만 추가 정보가 있으면 그 이름을 살리고, 양쪽 다 고유 문구면 정보가 사라지지 않게 합치지 않는다
+    return isPlainBreakTitle(itemTitle) ? { lec: l, titleKo: s.name, titleEn: s.nameEn || '' } : null;
+}
+
+const BLOCK_PRESETS = [
+    { title: 'Coffee Break', dur: 20 },
+    { title: 'Lunch', dur: 60 },
+    { title: 'Break', dur: 10 },
+    { title: '', dur: 10 }   // 직접 입력
+];
+let breakBlockEdit = null;   // { roomId, sessionId?, lecId?, titleKo, titleEn }
+const bbEl = id => document.getElementById(id);
+function fillBreakBlock(titleKo, titleEn, dur, start) {
+    bbEl('bbTitleKo').value = titleKo; bbEl('bbTitleEn').value = titleEn;
+    bbEl('bbDur').value = dur; bbEl('bbStart').value = start;
+}
+function markBreakBlockPreset(i) {
+    bbEl('bbPresets').innerHTML = BLOCK_PRESETS.map((p, k) =>
+        `<button type="button" class="btn btn-sm${k === i ? ' btn-primary' : ''}" onclick="applyBreakBlockPreset(${k})">${p.title || '직접 입력'}</button>`).join('');
+}
+window.applyBreakBlockPreset = function (i) {
+    const p = BLOCK_PRESETS[i]; if (!p) return;
+    fillBreakBlock(p.title, p.title, p.dur, bbEl('bbStart').value);
+    markBreakBlockPreset(i);
+    if (!p.title) bbEl('bbTitleKo').focus();
+};
+window.openBreakBlockModal = function () {
+    if (!AdminAuth.requireEdit()) return;
+    const room = getRoom(CURRENT_ROOM);
+    if (!room || room.sessionless) return;
+    breakBlockEdit = { roomId: room.id };
+    bbEl('breakBlockTitle').textContent = '브레이크/휴식 추가';
+    bbEl('bbSaveBtn').textContent = '추가';
+    bbEl('bbDetailBtn').style.display = 'none';
+    bbEl('bbPosField').style.display = '';
+    const ss = computeRoom(room);
+    bbEl('bbPos').innerHTML = `<option value="">맨 앞</option>` + ss.map((s, i) =>
+        `<option value="${s.id}" ${i === ss.length - 1 ? 'selected' : ''}>${formatTime(s._end)} · 「${escapeHtml(s.name || '(세션)')}」 다음${i === ss.length - 1 ? ' (맨 끝)' : ''}</option>`).join('');
+    bbEl('bbStart').value = '';
+    applyBreakBlockPreset(0);
+    bbEl('breakBlockModal').classList.add('open');
+};
+window.editBreakBlock = function (roomId, sessionId) {
+    if (!AdminAuth.requireEdit()) return;
+    const room = getRoom(roomId);
+    const s = room && computeRoom(room).find(x => x.id === sessionId);
+    const solo = soloBreakOf(room, s);
+    if (!solo) return;
+    breakBlockEdit = { roomId, sessionId, lecId: solo.lec.id, titleKo: solo.titleKo, titleEn: solo.titleEn };
+    bbEl('breakBlockTitle').textContent = '브레이크/휴식 수정';
+    bbEl('bbSaveBtn').textContent = '저장';
+    bbEl('bbDetailBtn').style.display = '';
+    bbEl('bbPosField').style.display = 'none';
+    markBreakBlockPreset(BLOCK_PRESETS.findIndex(p => p.title && p.title === solo.titleKo));
+    fillBreakBlock(solo.titleKo, solo.titleEn, Number(solo.lec.duration) || 0, s._fixed ? formatTime(s._start) : '');
+    bbEl('breakBlockModal').classList.add('open');
+};
+window.closeBreakBlockModal = function () { bbEl('breakBlockModal').classList.remove('open'); };
+// 좌장·컨셉 메모 등은 기존 세션 수정 모달에서
+window.openBreakBlockDetail = function () {
+    const e = breakBlockEdit;
+    closeBreakBlockModal();
+    if (e && e.sessionId) editSession(e.roomId, e.sessionId);
+};
+window.saveBreakBlock = function () {
+    if (!AdminAuth.requireEdit()) return;
+    const e = breakBlockEdit;
+    const rooms = CONF.rooms || {};
+    if (!e || !rooms[e.roomId]) return;
+    const ko = bbEl('bbTitleKo').value.trim(), en = bbEl('bbTitleEn').value.trim();
+    const titleKo = ko || en, titleEn = en;
+    if (!titleKo) { Toast.warning('제목을 입력하세요.'); return; }
+    const dur = Math.round(Number(bbEl('bbDur').value));
+    if (!(dur > 0)) { Toast.warning('시간(분)을 1분 이상 입력하세요.'); return; }
+    const startTime = bbEl('bbStart').value.trim();
+    const updates = {};
+    let sessionId = e.sessionId;
+    if (sessionId) {
+        const cur = (rooms[e.roomId].sessions || {})[sessionId];
+        const curLec = cur && (cur.lectures || {})[e.lecId];
+        if (!curLec) { Toast.warning('다른 곳에서 삭제된 항목입니다.'); closeBreakBlockModal(); return; }
+        const base = `rooms/${e.roomId}/sessions/${sessionId}`;
+        if (ko !== e.titleKo || en !== e.titleEn) {   // 제목을 바꿨을 때만 세션명·항목명을 함께 맞춘다
+            updates[`${base}/name`] = titleKo;
+            updates[`${base}/nameEn`] = titleEn || null;
+            updates[`${base}/lectures/${e.lecId}/titleKo`] = titleKo;
+            updates[`${base}/lectures/${e.lecId}/titleEn`] = titleEn;
+        }
+        updates[`${base}/startTime`] = startTime || null;
+        updates[`${base}/lectures/${e.lecId}/duration`] = dur;
+        updates[`${base}/lectures/${e.lecId}/updatedAt`] = firebase.database.ServerValue.TIMESTAMP;
+        armGapCheck(e.roomId, startTime && startTime !== (cur.startTime || '') ? sessionId : null);
+    } else {
+        sessionId = uuid();
+        const ids = toOrderedArray(rooms[e.roomId].sessions).map(s => s.id);
+        const at = ids.indexOf(bbEl('bbPos').value) + 1;   // '' → 0 = 맨 앞
+        ids.splice(at, 0, sessionId);
+        ids.forEach((id, i) => { if (id !== sessionId) updates[`rooms/${e.roomId}/sessions/${id}/order`] = i; });
+        const data = { name: titleKo, order: at, lectures: { [uuid()]: { isBreak: true, titleKo, titleEn, duration: dur, order: 0 } } };
+        if (titleEn) data.nameEn = titleEn;
+        if (startTime) data.startTime = startTime;
+        updates[`rooms/${e.roomId}/sessions/${sessionId}`] = data;
+        armGapCheck(e.roomId, startTime ? sessionId : null);
+    }
+    confRef().update(updates)
+        .then(() => {
+            const loc = sessLocLabel(e.roomId, sessionId);
+            logActivity(e.sessionId ? 'update' : 'create', 'session', `${loc ? loc + ' — ' : ''}브레이크 "${titleKo}" ${dur}분 ${e.sessionId ? '수정' : '추가'}`, { confId: CONF_ID, confTitle: ctitle(), entityId: sessionId });
+            Toast.success(e.sessionId ? '저장되었습니다.' : '브레이크가 추가되었습니다.'); closeBreakBlockModal();
+        })
+        .catch(err => Toast.error('저장 실패: ' + err.message));
+};
+// 터치 기기에서는 드래그가 되지 않으므로 버튼으로도 한 칸씩 이동
+window.shiftBreakBlock = function (roomId, sessionId, step) {
+    if (!AdminAuth.requireEdit()) return;
+    const ids = toOrderedArray((CONF.rooms[roomId] || {}).sessions).map(s => s.id);
+    const i = ids.indexOf(sessionId), j = i + step;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids.splice(j, 0, ids.splice(i, 1)[0]);
+    persistSessionOrder(roomId, ids);
+};
+function renderSoloBreakBlock(roomId, s, solo, lang, langCtrl) {
+    const l = solo.lec;
+    const title = pickLang(lang, solo.titleKo, solo.titleEn) || '휴식';
+    // .grip은 .lecture-row 밖에 둔다 → 드래그하면 항목이 아니라 블록(세션) 전체가 이동
+    return `
+    <div class="session-block solo-break" data-session="${s.id}">
+        <span class="grip" title="드래그하여 순서 변경">⋮⋮</span>
+        <div class="lecture-list" data-session="${s.id}">
+            <div class="lecture-row break-row" data-lec="${l.id}">
+                <div class="lec-main">
+                    <div class="solo-break-line">
+                        <span class="time-badge">${formatTime(l._start)} - ${formatTime(l._end)}</span>
+                        <span class="lec-title break-title">${escapeHtml(title)}</span>
+                        <span class="dur-badge">${l.duration || 0}분</span>
+                        ${s._fixed ? `<span class="badge-fixed-start" title="지정 시각에 고정되어 있습니다">📌 고정</span>` : ''}${gapBadge(roomId, s.id)}
+                    </div>
+                    ${s.conceptMemo ? `<div class="session-concept">💡 ${escapeHtml(s.conceptMemo)}</div>` : ''}
+                    ${s.langExcluded ? langCtrl : ''}
+                </div>
+                <div class="lec-actions">
+                    <button class="txt-btn" onclick="shiftBreakBlock('${roomId}','${s.id}',-1)" title="한 칸 위로" aria-label="한 칸 위로">↑</button>
+                    <button class="txt-btn" onclick="shiftBreakBlock('${roomId}','${s.id}',1)" title="한 칸 아래로" aria-label="한 칸 아래로">↓</button>
+                    <button class="txt-btn" onclick="openPlaceModal('${roomId}','${s.id}')" title="이 시간대에 강의를 함께 배치 (런천 강의 등)">+ 강의</button>
+                    <button class="txt-btn" onclick="editBreakBlock('${roomId}','${s.id}')">수정</button>
+                    <button class="txt-btn danger" onclick="deleteSession('${roomId}','${s.id}')">삭제</button>
+                </div>
+            </div>
+        </div>
+    </div>`;
+}
+
 // 세션 언어: 룸 전체 적용에서 제외(개별설정) 토글
 window.setSessionLangExcluded = function (roomId, sessionId, on) {
     if (!AdminAuth.requireEdit()) { renderSessions(); return; }
@@ -1296,6 +1472,8 @@ function renderSessionBlock(roomId, s) {
                 <button type="button" class="lang-btn sm ${slang === 'ko' ? 'active' : ''}" onclick="setSessionLang('${roomId}','${s.id}','ko')">한글</button>
                 <button type="button" class="lang-btn sm ${slang === 'en' ? 'active' : ''}" onclick="setSessionLang('${roomId}','${s.id}','en')">영어</button>` : ''}
         </div>`;
+    const solo = soloBreakOf(room, s);
+    if (solo) return renderSoloBreakBlock(roomId, s, solo, lang, langCtrl);
     return `
     <div class="session-block" data-session="${s.id}">
         <div class="session-head">
@@ -1746,7 +1924,8 @@ window.saveSession = function () {
 window.deleteSession = async function (roomId, sessionId) {
     if (!AdminAuth.requireEdit()) return;
     const s = CONF.rooms[roomId].sessions[sessionId];
-    const ok = await confirmDialog(`"${s ? s.name : ''}" 세션을 삭제할까요?\n포함된 강의가 모두 삭제됩니다.`, { danger: true, okText: '삭제' });
+    const solo = s && soloBreakOf(getRoom(roomId), { ...s, lectures: toOrderedArray(s.lectures) });
+    const ok = await confirmDialog(solo ? `"${solo.titleKo || solo.titleEn}" 브레이크를 삭제할까요?` : `"${s ? s.name : ''}" 세션을 삭제할까요?\n포함된 강의가 모두 삭제됩니다.`, { danger: true, okText: '삭제' });
     if (!ok) return;
     const dloc = sessLocLabel(roomId, sessionId);   // 삭제 전에 위치 계산
     confRef().child(`rooms/${roomId}/sessions/${sessionId}`).remove().then(() => {
@@ -3396,6 +3575,13 @@ function agendaRoomHtml(room) {
     sessions.forEach(s => {
         const lang = effectiveLang(room, s);   // 표시언어(룸/세션) — 한글이면 한글만, 영어면 영어만
         const modLabel = lang === 'en' ? 'Moderator' : '좌장/사회';
+        const solo = soloBreakOf(room, s);
+        if (solo) {   // 휴식 1건뿐인 세션: 세션 밴드 + 같은 항목 2줄 대신 1줄(휴식류는 노란색)
+            const t = pickLang(lang, solo.titleKo, solo.titleEn);
+            const sc = isBreakTitle(`${solo.titleKo} ${solo.titleEn}`) ? 'coffee' : lecCategory(solo.lec);
+            html += `<tr class="cat-${sc}"><td class="time">${formatTime(solo.lec._start)} ~ ${formatTime(solo.lec._end)}</td><td class="title" colspan="3"><b>${pdfEsc(t)}</b></td></tr>`;
+            return;
+        }
         const cat = sessionCategory(s.name);
         if (cat === 'regular') {
             sno++;

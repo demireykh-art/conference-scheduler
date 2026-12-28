@@ -1109,6 +1109,15 @@ tr.row-pre { background: #fffaf0; }
 .break-row .break-title { font-weight: 700; color: #9a6b00; }
 .chip.break-chip { background: #f6c343; color: #5a4300; font-weight: 700; }
 
+/* 단독 브레이크 블록: 세션 헤더 없이 1줄 카드 */
+.session-block.solo-break { display: flex; align-items: center; background: #fff8ec; border-color: #f0d79a; }
+.solo-break > .grip { color: #c9a85a; cursor: grab; padding-left: 18px; }
+.solo-break > .lecture-list { flex: 1; min-width: 0; }
+.solo-break .lecture-row { border-bottom: none; }
+.solo-break-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.solo-break-line .lec-title { margin: 0; }
+.btn-break { background: #f6c343; border-color: #f6c343; color: #5a4300; font-weight: 700; }
+
 /* Q&A / 패널 토론 행 */
 .lecture-row.panel-row { background: #f2ecff; }
 .panel-row .panel-title { font-weight: 700; color: #5b3ea6; }
@@ -1257,7 +1266,7 @@ tr.lec-dup-row > td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
 .txt-btn.danger { color: var(--danger); }
 .txt-btn.danger:hover { background: var(--danger-soft); }
 
-.add-session-row { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.add-session-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-bottom: 14px; }
 
 /* ============================================================
    모달
@@ -1516,7 +1525,7 @@ tr.lec-dup-row > td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
 
     /* 강의 행: 액션(이동·시간·삭제)을 아래 줄로 내려 제목·연자 폭 확보 */
     .lecture-row { flex-wrap: wrap; padding: 12px 14px; gap: 6px; }
-    .lecture-row > .grip { display: none; }
+    .lecture-row > .grip, .solo-break > .grip { display: none; }
     .lec-actions { flex: 1 1 100%; justify-content: flex-end; gap: 6px; margin-top: 2px; padding-top: 8px; border-top: 1px dashed #eef0f3; }
     .lec-actions .txt-btn { padding: 7px 14px; font-size: 0.82rem; }
 
