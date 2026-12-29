@@ -184,7 +184,7 @@ document.getElementById('spkSearch').addEventListener('input', e => {
     sel.addEventListener('change', () => { SPK_SORT = sel.value; renderSpeakers(); });
 })();
 
-// ASLS 관계자 구분 필터 (엠베서더/임원/고문/좌장/관계자전체)
+// ASLS 관계자 구분 필터 (엠베서더/임원/고문/좌장/초청연자/관계자전체) — 초청연자는 '관계자 전체'에 넣지 않는다
 let SPK_ROLE = '';
 window.onSpkRoleFilter = function () {
     const sel = document.getElementById('spkRoleFilter');
@@ -198,10 +198,11 @@ function matchRole(s, role) {
         case 'exec': return !!s.roleExec;
         case 'advisor': return !!s.roleAdvisor;
         case 'moderator': return !!s.roleModerator;
+        case 'invited': return !!s.roleInvited;
         default: return true;
     }
 }
-const SPK_ROLE_LABEL = { asls: 'ASLS관계자', amb: '엠베서더', exec: 'ASLS임원', advisor: 'ASLS고문', moderator: '좌장' };
+const SPK_ROLE_LABEL = { asls: 'ASLS관계자', amb: '엠베서더', exec: 'ASLS임원', advisor: 'ASLS고문', moderator: '좌장', invited: '초청연자' };
 
 // 현재 검색어 + 구분 필터가 적용된 연자 목록 (렌더·엑셀 공용)
 function filteredSpeakers() {
@@ -222,7 +223,7 @@ window.exportSpeakersExcel = function () {
     if (CONFS_STATE === 'loading') { Toast.info('행사 참여 정보를 불러오는 중입니다. 잠시 후 다시 시도하세요.'); return; }
     const list = filteredSpeakers();
     if (!list.length) { Toast.warning('내려받을 연자가 없습니다. (검색/구분/참석 필터 확인)'); return; }
-    const roleText = s => [s.roleExec && 'ASLS 임원', s.roleAdvisor && 'ASLS 고문', s.roleAmb && '엠베서더', s.roleModerator && '좌장'].filter(Boolean).join(', ');
+    const roleText = s => [s.roleExec && 'ASLS 임원', s.roleAdvisor && 'ASLS 고문', s.roleAmb && '엠베서더', s.roleModerator && '좌장', s.roleInvited && '초청연자'].filter(Boolean).join(', ');
     const head = ['이름(국문)', '이름(영문)', '소속(국문)', '소속(영문)', '국적', 'ASLS 구분', '이메일', '휴대폰'];
     // 기존 8열은 그대로 두고 뒤에만 추가 (기존 양식 호환). 행사 정보를 못 읽었으면 0점·미정으로 잘못 적지 않고 뺀다
     const c = attConf(), today = Participation.localToday(), withScore = CONFS_STATE === 'ready';
@@ -260,6 +261,7 @@ function aslsBadges(s) {
     if (s.roleAdvisor) h += '<span class="asls-badge asls-advisor">ASLS 고문</span>';
     if (s.roleAmb) h += '<span class="asls-badge asls-amb">엠베서더</span>';
     if (s.roleModerator) h += '<span class="asls-badge asls-mod">좌장</span>';
+    if (s.roleInvited) h += '<span class="asls-badge asls-invited">초청연자</span>';
     return h;
 }
 
@@ -378,6 +380,7 @@ window.openSpeakerModal = function () {
     document.getElementById('spkRoleAdvisor').checked = false;
     document.getElementById('spkRoleAmb').checked = false;
     document.getElementById('spkRoleModerator').checked = false;
+    document.getElementById('spkRoleInvited').checked = false;
     setHistoryDraft([]);
     spkPhotoData = '';
     document.getElementById('spkPhotoFile').value = '';
@@ -405,6 +408,7 @@ window.editSpeaker = function (id) {
     document.getElementById('spkRoleAdvisor').checked = !!s.roleAdvisor;
     document.getElementById('spkRoleAmb').checked = !!s.roleAmb;
     document.getElementById('spkRoleModerator').checked = !!s.roleModerator;
+    document.getElementById('spkRoleInvited').checked = !!s.roleInvited;
     setHistoryDraft(s.manualHistory);
     spkPhotoData = s.photoURL || s.photo || '';
     document.getElementById('spkPhotoFile').value = '';
@@ -458,6 +462,7 @@ async function doSaveSpeaker(closeAfter) {
         roleAdvisor: document.getElementById('spkRoleAdvisor').checked,
         roleAmb: document.getElementById('spkRoleAmb').checked,
         roleModerator: document.getElementById('spkRoleModerator').checked,
+        roleInvited: document.getElementById('spkRoleInvited').checked,   // 초청연자 (없으면 false 취급)
         photoURL: photoURL,       // Storage 다운로드 URL(공개 사진)
         manualHistory: spkHistory.length ? spkHistory.slice() : null,   // 이전 행사 참여 이력(수동)
         photo: photoLegacy,       // null이면 레거시 base64 제거(용량 절감)

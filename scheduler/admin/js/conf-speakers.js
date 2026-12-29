@@ -664,6 +664,7 @@ window.openNewSpeakerModal = function (name) {
     document.getElementById('spkRoleExec').checked = false;
     document.getElementById('spkRoleAdvisor').checked = false;
     document.getElementById('spkRoleAmb').checked = false;
+    document.getElementById('spkRoleInvited').checked = false;
     spkPhotoData = '';
     document.getElementById('spkPhotoFile').value = '';
     refreshSpkPhotoPreview();
@@ -697,6 +698,7 @@ window.saveNewSpeaker = function () {
         roleExec: document.getElementById('spkRoleExec').checked,
         roleAdvisor: document.getElementById('spkRoleAdvisor').checked,
         roleAmb: document.getElementById('spkRoleAmb').checked,
+        roleInvited: document.getElementById('spkRoleInvited').checked,
         photo: spkPhotoData || '',
         order: Masters.speakers.length,
         createdAt: firebase.database.ServerValue.TIMESTAMP,

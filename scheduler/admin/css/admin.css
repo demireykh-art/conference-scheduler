@@ -1499,6 +1499,7 @@ tr.lec-dup-row > td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
 .ac-list .ac-item .sub { color: var(--text-dim); font-size: 0.78rem; }
 
 .asls-badge.asls-mod { background: #e6f4ec; color: #1F8A5B; }
+.asls-badge.asls-invited { background: #fff3e0; color: #b45309; }
 
 /* ============================================================
    모바일 가시성 (시간표) — 좌우 넘침 방지 + 본문 폭·글자 확보
