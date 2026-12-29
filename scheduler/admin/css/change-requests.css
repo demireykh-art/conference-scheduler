@@ -1,0 +1,81 @@
+/* 수정 요청함 — 모든 규칙은 .cr- 로 시작 (메뉴 배지 .side-badge 는 admin.css) */
+.cr-composer { padding: 16px; border-radius: var(--radius); }
+.cr-composer.drag { outline: 2px dashed var(--primary); outline-offset: -4px; background: var(--primary-soft); }
+.modal .cr-composer { padding: 0; }
+.cr-title, .cr-body { width: 100%; font: inherit; font-size: 0.92rem; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); }
+.cr-title { font-weight: 600; margin-bottom: 8px; }
+.cr-body { display: block; line-height: 1.6; resize: vertical; min-height: 120px; }
+.cr-title:focus, .cr-body:focus { outline: none; border-color: var(--primary); }
+.cr-body-wrap, .cr-tagpick { position: relative; }
+.cr-menu { position: absolute; z-index: 20; left: 0; top: calc(100% + 4px); width: 280px; max-width: calc(100vw - 64px); max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-md); padding: 4px; }
+.cr-menu[hidden] { display: none; }
+.cr-opt { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 6px; font-size: 0.86rem; cursor: pointer; }
+.cr-opt:hover, .cr-opt.active { background: var(--primary-soft); }
+.cr-opt span:not(.spk-avatar) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cr-opt em { font-style: normal; font-size: 0.74rem; color: var(--primary); white-space: nowrap; }
+.cr-none { padding: 10px; font-size: 0.82rem; color: var(--text-dim); line-height: 1.5; }
+.cr-picker input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 0.86rem; }
+.cr-all { width: 100%; text-align: left; border: 0; background: none; color: var(--primary); font-size: 0.82rem; padding: 8px; }
+.cr-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cr-thumbs:empty, .cr-tags:empty, .cr-shots:empty { display: none; }
+.cr-thumb { position: relative; width: 104px; height: 78px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--content-bg); }
+.cr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cr-thumb .cr-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; background: rgba(20, 24, 33, .72); color: #fff; }
+.cr-thumb-load { display: grid; place-items: center; font-size: 0.74rem; color: var(--text-dim); }
+.cr-x { border: 0; background: none; color: inherit; font-size: 0.95rem; line-height: 1; padding: 2px 4px; }
+.cr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cr-tools label { cursor: pointer; }
+.cr-hint, .cr-dim { font-size: 0.78rem; color: var(--text-dim); }
+.cr-submit { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 16px 16px; }
+#crApproveNew[hidden] { display: none; }
+.cr-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 12px; }
+.cr-filters .seg button { white-space: nowrap; }
+.cr-filters .seg span { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.cr-filters select, .cr-filters input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.84rem; background: #fff; }
+.cr-filters input { flex: 1 1 180px; min-width: 140px; }
+.cr-item { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 8px; color: var(--text); }
+.cr-item:hover, .cr-item:focus-visible { border-color: var(--primary); outline: none; }
+.cr-item.unread { background: #f7faff; border-color: #bcd2fb; }
+.cr-item-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.94rem; }
+.cr-item-top b { overflow-wrap: anywhere; }
+.cr-item-body { font-size: 0.84rem; color: var(--text-dim); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.cr-item-done { font-size: 0.84rem; line-height: 1.5; color: #0b6b36; overflow-wrap: anywhere; }
+.cr-item-meta { font-size: 0.76rem; color: var(--text-dim); }
+.cr-new { font-size: 0.72rem; font-weight: 700; color: var(--danger); }
+.cr-st { white-space: nowrap; background: #eef0f3; color: #5b6472; }
+.cr-st-pending_approval { background: #fff1de; color: #a85400; }
+.cr-st-approved { background: #e5f0ff; color: #245ad0; }
+.cr-st-in_progress { background: #efeafd; color: #5f3fc4; }
+.cr-st-done { background: #e6f7ee; color: #0b6b36; }
+.cr-st-rejected { background: var(--danger-soft); color: #b42328; }
+.modal.cr-modal { max-width: 720px; }
+.cr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.cr-head h3 { margin: 8px 0 4px; overflow-wrap: anywhere; }
+.cr-head .btn { flex: none; }
+.cr-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: 0.92rem; }
+.cr-impl { background: #eefaf3; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font-size: 0.9rem; }
+.cr-impl.hold { background: var(--danger-soft); }
+.cr-impl .cr-text { margin: 4px 0; }
+.cr-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 14px 0; }
+.cr-shots a { display: block; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--content-bg); min-height: 90px; }
+.cr-shots img { display: block; width: 100%; max-height: 260px; object-fit: contain; }
+.cr-img-fail { padding: 12px; font-size: 0.8rem; color: var(--text-dim); }
+#crDetail h4 { margin: 20px 0 8px; font-size: 0.88rem; }
+.cr-timeline { margin: 0; padding: 0; list-style: none; font-size: 0.86rem; }
+.cr-timeline li { position: relative; padding: 0 0 14px 18px; }
+.cr-timeline li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.cr-timeline li:not(:last-child)::after { content: ''; position: absolute; left: 3.5px; top: 16px; bottom: -4px; width: 1px; background: var(--border); }
+.cr-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; line-height: 1.55; }
+.cr-timeline summary { font-size: 0.78rem; color: var(--text-dim); cursor: pointer; margin-top: 4px; }
+.cr-actions { flex-wrap: wrap; }
+.cr-gap { flex: 1; }
+body.cr-busy .cr-submit .btn, body.cr-busy .cr-actions .btn { opacity: .5; pointer-events: none; }
+@media (max-width: 860px) {
+    .cr-tools { position: relative; }
+    .cr-tagpick { position: static; }
+    .cr-menu { width: 100%; max-width: none; }
+    .cr-filters .seg { width: 100%; }
+    .cr-filters .seg button { flex: 1; padding: 9px 4px; font-size: 0.8rem; }
+    .cr-submit .btn { flex: 1 1 auto; justify-content: center; }
+    .cr-title, .cr-body, .cr-picker input, .cr-filters input, .cr-filters select { font-size: 16px; }
+}

@@ -493,6 +493,12 @@ window.confirmDialog = function (message, { danger = false, okText = '확인' } 
    ------------------------------------------------------------ */
 const SIDE_MENU = [
     {
+        // 미확인 배지가 스크롤 없이 보이도록 맨 위에 둔다
+        group: '요청', gkey: 'req', collapsible: true, items: [
+            { key: 'changereq', label: '📝 수정 요청함', href: 'change-requests.html', editOnly: true }
+        ]
+    },
+    {
         group: '강의', gkey: 'lec', collapsible: true, items: [
             { key: 'timetable', label: '🗓️ 시간표' },
             { key: 'lectures', label: '📚 강의 관리', href: 'lectures.html' },
@@ -725,6 +731,12 @@ console.log('✅ admin-common.js 로드 완료');
 window.addEventListener('load', function () {
     if (!document.getElementById('sidebarMount') || !window.AdminAuth || window.top !== window.self) return;
     const v = '?v=' + encodeURIComponent(window.APP_VERSION || '');
+    // 수정 요청함 배지 — 요청함 화면은 직접 로드하므로 제외
+    if (!window.ChangeRequests) {
+        const c = document.createElement('script');
+        c.src = 'js/change-requests-core.js' + v;
+        document.body.appendChild(c);
+    }
     const css = document.createElement('link');
     css.rel = 'stylesheet'; css.href = 'css/ai-assistant-widget.css' + v;
     document.head.appendChild(css);

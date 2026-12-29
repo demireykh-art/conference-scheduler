@@ -257,7 +257,7 @@ const VIEW_GATED_PAGES = [
     'grade-lectures.html', 'lectures.html', 'timetable.html',
     'conf-speakers.html', 'speakers.html', 'speaker-schedule.html', 'speaker-dupes.html', 'special-events.html',
     'trip-inbox.html', 'cv-inbox.html', 'poster.html', 'users.html', 'asls-week.html',
-    'placement-rules.html'
+    'placement-rules.html', 'change-requests.html'
 ];
 (function viewLoginGate() {
     if (!location.pathname.includes('/admin/')) return;

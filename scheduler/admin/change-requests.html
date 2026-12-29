@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="assets/favicon-64.png">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="ASLS 행사 관리">
+    <title>수정 요청함 · ASLS 행사 관리</title>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+
+    <link rel="stylesheet" href="css/admin.css">
+    <link rel="stylesheet" href="css/change-requests.css">
+</head>
+<body>
+    <div class="admin-layout">
+        <div id="sidebarMount"></div>
+
+        <main class="main">
+            <div class="main-topbar">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+                    <div>
+                        <h1 class="main-title">수정 요청함</h1>
+                    </div>
+                </div>
+            </div>
+
+            <div class="main-body">
+                <section class="card" aria-label="새 수정 요청">
+                    <div id="crComposer"></div>
+                    <div class="cr-submit">
+                        <button class="btn" onclick="createRequest('draft')">임시 저장</button>
+                        <button class="btn" id="crApproveNew" onclick="createRequest('approved')" hidden>바로 승인하고 구현 요청</button>
+                        <button class="btn btn-primary" onclick="createRequest('pending_approval')">승인 요청 보내기</button>
+                    </div>
+                </section>
+
+                <div class="cr-filters">
+                    <div class="seg" id="crScope">
+                        <button data-scope="all">전체<span></span></button>
+                        <button data-scope="tagged">나를 태그<span></span></button>
+                        <button data-scope="mine">내 요청<span></span></button>
+                        <button data-scope="unread">미확인<span></span></button>
+                    </div>
+                    <select id="crStatus" aria-label="상태"><option value="">모든 상태</option></select>
+                    <input type="text" id="crSearch" placeholder="제목·내용·이름 검색" aria-label="요청 검색" autocomplete="off">
+                </div>
+                <div id="crList"></div>
+            </div>
+        </main>
+    </div>
+
+    <div class="modal-overlay" id="crModal"><div class="modal cr-modal" role="dialog" aria-modal="true" aria-label="수정 요청 상세"><div id="crDetail"></div></div></div>
+
+    <script src="../js/config.js"></script>
+    <script src="js/admin-common.js"></script>
+    <script src="js/version.js"></script>
+    <script src="js/admin-auth.js"></script>
+    <script src="js/change-requests-core.js"></script>
+    <script src="js/change-requests.js"></script>
+</body>
+</html>

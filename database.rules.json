@@ -169,6 +169,94 @@
         }
       }
     },
+    "changeRequests": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')",
+      "$id": {
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (newData.exists() && newData.child('createdBy').val() === auth.uid && (newData.child('status').val() === 'draft' || newData.child('status').val() === 'pending_approval') && newData.child('approvedAt').val() === data.child('approvedAt').val() && newData.child('approvedBy').val() === data.child('approvedBy').val() && newData.child('rejectedAt').val() === data.child('rejectedAt').val() && newData.child('doneAt').val() === data.child('doneAt').val() && newData.child('implementation/summary').val() === data.child('implementation/summary').val() && (!data.exists() || (data.child('createdBy').val() === auth.uid && (data.child('status').val() === 'draft' || data.child('status').val() === 'pending_approval' || data.child('status').val() === 'rejected')))) || (!newData.exists() && data.child('createdBy').val() === auth.uid && data.child('status').val() === 'draft'))",
+        ".validate": "newData.hasChildren(['title','status','createdBy','createdAt']) && (!data.exists() || (newData.child('createdBy').val() === data.child('createdBy').val() && newData.child('createdAt').val() === data.child('createdAt').val()))",
+        "status": {
+          ".validate": "newData.val() === data.val() || (((!data.exists() && (newData.val() === 'draft' || newData.val() === 'pending_approval' || newData.val() === 'approved')) || (data.val() === 'draft' && (newData.val() === 'pending_approval' || newData.val() === 'approved')) || (data.val() === 'pending_approval' && (newData.val() === 'draft' || newData.val() === 'approved' || newData.val() === 'rejected')) || (data.val() === 'approved' && (newData.val() === 'in_progress' || newData.val() === 'done' || newData.val() === 'rejected')) || (data.val() === 'in_progress' && (newData.val() === 'done' || newData.val() === 'approved' || newData.val() === 'rejected')) || (data.val() === 'done' && (newData.val() === 'in_progress')) || (data.val() === 'rejected' && (newData.val() === 'draft' || newData.val() === 'pending_approval' || newData.val() === 'approved'))) && (newData.val() === 'draft' || newData.val() === 'pending_approval' || root.child('users').child(auth.uid).child('role').val() === 'admin') && (newData.val() !== 'done' || newData.parent().child('implementation').child('summary').val() !== null))"
+        },
+        "title": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "body": {
+          ".validate": "newData.isString() && newData.val().length <= 5000"
+        },
+        "createdByName": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "rejectReason": {
+          ".validate": "newData.isString() && newData.val().length <= 3000"
+        },
+        "images": {
+          "$i": {
+            ".validate": "newData.child('path').isString() && newData.child('path').val().matches(/^changeRequests\\/[^\\/]+\\/[^\\/]+\\/[^\\/]+$/)",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            }
+          }
+        },
+        "taggedUsers": {
+          "$i": {
+            ".validate": "newData.hasChildren(['uid','name','at'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            }
+          }
+        },
+        "implementation": {
+          "summary": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 3000"
+          },
+          "screens": {
+            ".validate": "newData.isString() && newData.val().length <= 300"
+          },
+          "version": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "commit": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          }
+        },
+        "timeline": {
+          "$e": {
+            ".validate": "newData.hasChildren(['ts','uid','name','type']) && ((data.exists() && newData.child('ts').val() === data.child('ts').val() && newData.child('uid').val() === data.child('uid').val() && newData.child('to').val() === data.child('to').val()) || (!data.exists() && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now))",
+            "note": {
+              ".validate": "newData.isString() && newData.val().length <= 3000"
+            },
+            "prevBody": {
+              ".validate": "newData.isString() && newData.val().length <= 5000"
+            }
+          }
+        },
+        "readBy": {
+          "$uid": {
+            ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && auth.uid === $uid && root.child('changeRequests').child($id).child('status').exists()",
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          }
+        }
+      }
+    },
+    "staffDirectory": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+      "$uid": {
+        ".validate": "newData.hasChildren(['name','role'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "role": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "photoURL": {
+          ".validate": "newData.isString() && newData.val().length <= 1000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "preApproved": {
       ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",

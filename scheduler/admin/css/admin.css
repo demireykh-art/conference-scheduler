@@ -2119,3 +2119,9 @@ body.view-blocked .main-body { display: none !important; }
     .spk-table tr { break-inside: avoid; }
     .spk-table .att-select { appearance: none; -webkit-appearance: none; border: 0; padding: 0; background: none; }
 }
+
+/* 수정 요청함 미확인 알림 배지 (change-requests-core.js 가 메뉴·모바일 햄버거에 붙인다) */
+.side-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--danger); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1; }
+.side-link .side-badge { margin-left: auto; }
+.mobile-menu-btn { position: relative; }
+.mobile-menu-btn .side-badge { position: absolute; top: -8px; left: 55%; }
