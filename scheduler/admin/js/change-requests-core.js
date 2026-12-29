@@ -136,18 +136,23 @@
     CR.items = []; CR.loaded = false; CR.error = ''; CR.me = '';
     let ref = null;
     const emit = () => { paint(); document.dispatchEvent(new CustomEvent('change-requests-change')); };
+    function setBadge(host, n, label) {
+        if (!host) return;
+        let b = host.querySelector('.side-badge');
+        if (!n) { if (b) b.remove(); return; }
+        if (!b) { b = document.createElement('span'); b.className = 'side-badge'; host.appendChild(b); }
+        const t = n > 99 ? '99+' : String(n);
+        if (b.textContent !== t) b.textContent = t;
+        b.setAttribute('aria-label', label);
+    }
     function paint() {
         const n = CR.me ? unreadCount(CR.items, CR.me, AdminAuth.isAdmin()) : 0;
-        const link = document.querySelector('.side-link[href="change-requests.html"]');
-        [link, document.querySelector('.mobile-menu-btn')].forEach(host => {
-            if (!host) return;
-            let b = host.querySelector('.side-badge');
-            if (!n) { if (b) b.remove(); return; }
-            if (!b) { b = document.createElement('span'); b.className = 'side-badge'; host.appendChild(b); }
-            b.textContent = n > 99 ? '99+' : n;
-            b.setAttribute('aria-label', `확인하지 않은 수정 요청 ${n}건`);
-        });
+        const c = root.AgendaComments ? root.AgendaComments.unread() : 0;   // 화면 댓글 태그 (agenda-comments.js)
+        setBadge(document.querySelector('.side-link[href="change-requests.html"]'), n, `확인하지 않은 수정 요청 ${n}건`);
+        setBadge(document.querySelector('.side-link[href="#comments"]'), c, `확인하지 않은 태그 댓글 ${c}건`);
+        setBadge(document.querySelector('.mobile-menu-btn'), n + c, `확인하지 않은 알림 ${n + c}건`);
     }
+    CR.paintBadges = paint;
     async function syncDirectory() {
         const [u, d] = await Promise.all([database.ref('/users').once('value'), database.ref('/staffDirectory').once('value')]);
         const next = directoryFrom(u.val()), cur = d.val() || {}, up = {};

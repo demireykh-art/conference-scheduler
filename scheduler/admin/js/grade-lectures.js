@@ -275,7 +275,7 @@ function renderGrade() {
                     : (r.noLec
                         ? '<span class="gl-nolec">🚫 강의 없음 (불참)</span>'
                         : (canEdit ? `<button class="gl-add" title="이 슬롯에 강의 추가" onclick="glAddLecture('${pid}','${encodeURIComponent(r.type)}')">➕ 강의 추가</button>` : '<span class="dim">—</span>'));
-                html += `<tr class="${l ? '' : 'gl-empty'}">
+                html += `<tr class="${l ? '' : 'gl-empty'}"${l ? ` data-lec="${escapeHtml(l.id)}"` : ''}>
                     ${firstCell}
                     <td class="gl-prod">${escapeHtml(glProduct(l))}</td>
                     <td class="gl-slot">${escapeHtml(r.slot)}</td>

@@ -1,0 +1,64 @@
+/* 화면 댓글 — 모든 규칙은 .cmt- 로 시작 (작성기는 change-requests.css 의 .cr-) */
+.cmt-panel[hidden], .cmt-mini[hidden], .cmt-menu[hidden], .cmt-panel [hidden] { display: none !important; }
+.cmt-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 980; width: 380px; display: flex; flex-direction: column; background: var(--content-bg); border-left: 1px solid var(--border); box-shadow: var(--shadow-md); }
+.cmt-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 6px 16px; font-size: 1rem; }
+.cmt-close { width: 40px; height: 40px; border: 0; background: none; font-size: 1.05rem; color: var(--text-dim); }
+.cmt-tabs { margin: 0 16px; }
+.cmt-tabs button { flex: 1; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.cmt-tabs span { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.cmt-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; font-size: 0.8rem; color: var(--text-dim); }
+.cmt-only { border: 0; border-radius: 6px; padding: 5px 8px; background: var(--primary-soft); color: var(--primary); font-size: 0.78rem; }
+.cmt-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 24px; }
+.cmt-draft, .cmt-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; }
+.cmt-draft, .cmt-card.active { border-color: var(--primary); box-shadow: var(--shadow-sm); }
+.cmt-card { cursor: pointer; }
+.cmt-card.unread { background: #f7faff; }
+.cmt-card:hover { border-color: var(--primary); }
+.cmt-place { margin-bottom: 4px; font-size: 0.76rem; line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }
+.cmt-card .cr-new { margin-right: 6px; }
+.cmt-panel blockquote { margin: 6px 0; padding: 6px 8px; background: #fff9db; border-radius: 6px; font-size: 0.82rem; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.cmt-meta { font-size: 0.76rem; color: var(--text-dim); margin: 6px 0 4px; overflow-wrap: anywhere; }
+.cmt-meta b { color: var(--text); font-size: 0.82rem; }
+.cmt-panel .cr-text { font-size: 0.88rem; line-height: 1.55; }
+.cmt-panel .cr-shots { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); margin: 8px 0; }
+.cmt-reply { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 4px; }
+.cmt-link { border: 0; background: none; color: var(--text-dim); font-size: 0.76rem; text-decoration: underline; margin-left: 6px; }
+.cmt-acts, .cmt-send { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cmt-acts .btn { text-decoration: none; }
+.cmt-send { justify-content: flex-end; }
+.cmt-replybox { cursor: auto; margin-top: 10px; }
+.cmt-panel .cr-composer { padding: 0; }
+.cmt-panel .cr-body { min-height: 64px; font-size: 0.88rem; }
+.cmt-panel .cr-hint { display: none; }
+.cmt-panel .cr-tools { position: relative; }
+.cmt-panel .cr-tagpick { position: static; }
+.cmt-panel .cr-menu { width: 100%; max-width: none; }
+.cmt-panel.busy .btn { opacity: .5; pointer-events: none; }
+.cmt-empty { padding: 28px 8px; text-align: center; font-size: 0.86rem; line-height: 1.6; color: var(--text-dim); }
+
+.cmt-badge { background: var(--danger); color: #fff; display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; font-size: 0.7rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.cmt-badge:focus-visible, .cmt-panel button:focus-visible, .cmt-mini button:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+
+.cmt-mini, .cmt-menu { position: fixed; z-index: 1190; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(16, 24, 40, .18); }
+.cmt-mini { display: flex; }
+.cmt-mini button, .cmt-menu button { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); font-size: 0.84rem; white-space: nowrap; }
+.cmt-mini button { padding: 6px 10px; color: var(--primary); font-weight: 700; border-radius: 8px; }
+.cmt-mini svg, .cmt-menu svg { width: 18px; height: 18px; flex: none; }
+.cmt-menu { padding: 4px; min-width: 190px; }
+.cmt-menu button { width: 100%; padding: 9px 10px; border-radius: 6px; text-align: left; }
+.cmt-mini button:hover, .cmt-menu button:hover, .cmt-menu button:focus { background: var(--primary-soft); outline: none; }
+
+/* 넓은 화면은 본문을 왼쪽으로 밀어 함께 보고, 좁은 화면은 겹쳐 띄운다 */
+@media (min-width: 1200px) {
+    body.cmt-open .main { margin-right: 380px; }
+    body.cmt-open .qp-launcher, body.cmt-open .qp-panel, body.cmt-open .aia-fab, body.cmt-open .aia-panel, body.cmt-open .ss-fab { right: 398px; }
+}
+@media (max-width: 1199px) { body.cmt-open .qp-launcher, body.cmt-open .aia-fab, body.cmt-open .ss-fab { visibility: hidden; } }
+@media (max-width: 860px) {
+    .cmt-panel { top: auto; left: 0; width: auto; height: 58dvh; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; }
+    body.cmt-open .main { padding-bottom: 60dvh; }
+    .cmt-panel .cr-body { font-size: 16px; }
+    .cmt-mini button, .cmt-menu button { min-height: 44px; }
+    .cmt-acts .btn, .cmt-send .btn { min-height: 40px; }
+}
+@media print { .cmt-panel, .cmt-mini, .cmt-menu, .cmt-badge { display: none !important; } body.cmt-open .main { margin-right: 0; padding-bottom: 0; } }

@@ -339,7 +339,7 @@ function renderPool() {
                <span class="badge ${isDup ? 'badge-dup' : 'badge-ended'}" style="margin-top:4px" title="${isDup ? '같은 강의가 여러 곳에 배치됨' : ''}">${isDup ? '배치/중복' : '배치됨'}</span>`
             : '<span class="badge badge-upcoming">미배치</span>';
         return `
-        <tr class="${isDup ? 'lec-dup-row' : ''}">
+        <tr class="${isDup ? 'lec-dup-row' : ''}" data-lec="${escapeHtml(l.id)}">
             <td data-label="제목"><b>${escapeHtml(l.titleKo || '(제목 없음)')}</b> ${titleEditBadge(CONF_ID, l)}${l.titleEn ? `<div class="dim" style="font-size:0.8rem">${escapeHtml(l.titleEn)}</div>` : ''}</td>
             <td data-label="분류·태그"><div class="chips" style="margin:0">${types || ''}${cats || ''}${tags || ''}</div>${memoHtml}</td>
             <td data-label="연자">${spk}</td>

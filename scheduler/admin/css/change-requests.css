@@ -4,6 +4,7 @@
 .modal .cr-composer { padding: 0; }
 .cr-title, .cr-body { width: 100%; font: inherit; font-size: 0.92rem; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); }
 .cr-title { font-weight: 600; margin-bottom: 8px; }
+.cr-title[hidden] { display: none; }
 .cr-body { display: block; line-height: 1.6; resize: vertical; min-height: 120px; }
 .cr-title:focus, .cr-body:focus { outline: none; border-color: var(--primary); }
 .cr-body-wrap, .cr-tagpick { position: relative; }

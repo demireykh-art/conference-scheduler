@@ -495,7 +495,8 @@ const SIDE_MENU = [
     {
         // 미확인 배지가 스크롤 없이 보이도록 맨 위에 둔다
         group: '요청', gkey: 'req', collapsible: true, items: [
-            { key: 'changereq', label: '📝 수정 요청함', href: 'change-requests.html', editOnly: true }
+            { key: 'changereq', label: '📝 수정 요청함', href: 'change-requests.html', editOnly: true },
+            { key: 'comments', label: '💬 댓글', href: '#comments', editOnly: true }   // 페이지 이동 없이 우측 댓글 패널을 연다
         ]
     },
     {
@@ -731,16 +732,13 @@ console.log('✅ admin-common.js 로드 완료');
 window.addEventListener('load', function () {
     if (!document.getElementById('sidebarMount') || !window.AdminAuth || window.top !== window.self) return;
     const v = '?v=' + encodeURIComponent(window.APP_VERSION || '');
-    // 수정 요청함 배지 — 요청함 화면은 직접 로드하므로 제외
-    if (!window.ChangeRequests) {
-        const c = document.createElement('script');
-        c.src = 'js/change-requests-core.js' + v;
-        document.body.appendChild(c);
-    }
-    const css = document.createElement('link');
-    css.rel = 'stylesheet'; css.href = 'css/ai-assistant-widget.css' + v;
-    document.head.appendChild(css);
-    ['js/ai-faq.js', 'js/ai-assistant-widget.js'].forEach(src => {
+    ['css/ai-assistant-widget.css', 'css/change-requests.css', 'css/agenda-comments.css'].forEach(href => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet'; css.href = href + v;
+        document.head.appendChild(css);
+    });
+    // 수정 요청함 배지 → 화면 댓글(드래그·우클릭) → AI 도우미. 요청함 화면이 이미 실은 파일은 각 파일의 중복 방지가 거른다
+    ['js/change-requests-core.js', 'js/change-requests-composer.js', 'js/agenda-comments-core.js', 'js/agenda-comments.js', 'js/ai-faq.js', 'js/ai-assistant-widget.js'].forEach(src => {
         const s = document.createElement('script');
         s.src = src + v; s.async = false;   // 순서 보장
         document.body.appendChild(s);

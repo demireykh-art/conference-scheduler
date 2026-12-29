@@ -238,6 +238,135 @@
         }
       }
     },
+    "agendaComments": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')",
+      "$id": {
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && ((!data.exists() && newData.child('createdBy').val() === auth.uid) || (!newData.exists() && (root.child('users').child(auth.uid).child('role').val() === 'admin' || data.child('createdBy').val() === auth.uid)))",
+        ".validate": "newData.hasChildren(['route','body','createdBy','createdAt']) && (data.exists() || (newData.child('createdAt').val() === now && newData.child('resolved').val() === false && !newData.child('replies').exists() && !newData.child('promoted').exists()))",
+        "route": {
+          ".validate": "newData.isString() && newData.val().length <= 60 && newData.val().matches(/^[a-z][a-z-]*\\.html$/)"
+        },
+        "quote": {
+          ".validate": "newData.isString() && newData.val().length <= 1000"
+        },
+        "nth": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "conferenceId": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "conferenceTitle": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "day": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "roomId": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "roomName": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "sessionId": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "lectureId": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "label": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "context": {
+          ".validate": "newData.isString() && newData.val().length <= 300"
+        },
+        "body": {
+          ".validate": "newData.isString() && newData.val().length <= 5000"
+        },
+        "images": {
+          "$i": {
+            ".validate": "newData.child('path').isString() && newData.child('path').val().matches(/^changeRequests\\/[^\\/]+\\/[^\\/]+\\/[^\\/]+$/)",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            }
+          }
+        },
+        "taggedUsers": {
+          "$i": {
+            ".validate": "newData.hasChildren(['uid','name','by','at']) && newData.child('by').val() === auth.uid && newData.child('at').val() === now",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            }
+          }
+        },
+        "createdBy": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "createdByName": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "resolved": {
+          ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && root.child('agendaComments').child($id).child('createdBy').exists()",
+          ".validate": "newData.isBoolean()"
+        },
+        "resolvedInfo": {
+          ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && root.child('agendaComments').child($id).child('createdBy').exists()",
+          ".validate": "newData.child('uid').val() === auth.uid && newData.child('at').val() === now && newData.child('name').isString() && newData.child('name').val().length <= 200"
+        },
+        "promoted": {
+          ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && root.child('agendaComments').child($id).child('createdBy').exists() && newData.exists() && (!data.exists() || !root.child('changeRequests').child(data.child('requestId').val()).exists())",
+          ".validate": "newData.hasChildren(['requestId','uid','at']) && newData.child('uid').val() === auth.uid && newData.child('at').val() === now && newData.child('requestId').isString()"
+        },
+        "replies": {
+          "$r": {
+            ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && root.child('agendaComments').child($id).child('createdBy').exists() && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && (root.child('users').child(auth.uid).child('role').val() === 'admin' || data.child('uid').val() === auth.uid)))",
+            ".validate": "newData.hasChildren(['uid','name','at','body']) && newData.child('at').val() === now",
+            "body": {
+              ".validate": "newData.isString() && newData.val().length <= 5000"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "uid": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "images": {
+              "$i": {
+                ".validate": "newData.child('path').isString() && newData.child('path').val().matches(/^changeRequests\\/[^\\/]+\\/[^\\/]+\\/[^\\/]+$/)",
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length <= 200"
+                }
+              }
+            },
+            "taggedUsers": {
+              "$i": {
+                ".validate": "newData.hasChildren(['uid','name','by','at']) && newData.child('by').val() === auth.uid && newData.child('at').val() === now",
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length <= 200"
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "readBy": {
+          "$uid": {
+            ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor') && auth.uid === $uid && root.child('agendaComments').child($id).child('createdBy').exists()",
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "staffDirectory": {
       ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
