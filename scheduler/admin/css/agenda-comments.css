@@ -1,4 +1,6 @@
-/* 화면 댓글 — 모든 규칙은 .cmt- 로 시작 (작성기는 change-requests.css 의 .cr-) */
+/* 화면 댓글 — 모든 규칙은 .ac- 로 시작 (작성기는 change-requests.css 의 .cr-) */
+::highlight(cmt-open) { background-color: #fff3bf; }
+::highlight(cmt-focus) { background-color: #ffd43b; color: #1f2430; }
 .cmt-panel[hidden], .cmt-mini[hidden], .cmt-menu[hidden], .cmt-panel [hidden] { display: none !important; }
 .cmt-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 980; width: 380px; display: flex; flex-direction: column; background: var(--content-bg); border-left: 1px solid var(--border); box-shadow: var(--shadow-md); }
 .cmt-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 6px 16px; font-size: 1rem; }
@@ -14,7 +16,9 @@
 .cmt-card { cursor: pointer; }
 .cmt-card.unread { background: #f7faff; }
 .cmt-card:hover { border-color: var(--primary); }
-.cmt-place { margin-bottom: 4px; font-size: 0.76rem; line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }
+.cmt-go { display: block; width: 100%; padding: 0; margin-bottom: 4px; border: 0; background: none; text-align: left; font-size: 0.76rem; line-height: 1.45; color: var(--primary); overflow-wrap: anywhere; }
+.cmt-go:hover { text-decoration: underline; }
+.cmt-state { display: inline-block; font-size: 0.72rem; font-weight: 700; color: #a85400; background: #fff1de; border-radius: 6px; padding: 2px 6px; }
 .cmt-card .cr-new { margin-right: 6px; }
 .cmt-panel blockquote { margin: 6px 0; padding: 6px 8px; background: #fff9db; border-radius: 6px; font-size: 0.82rem; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .cmt-meta { font-size: 0.76rem; color: var(--text-dim); margin: 6px 0 4px; overflow-wrap: anywhere; }
@@ -36,8 +40,10 @@
 .cmt-panel.busy .btn { opacity: .5; pointer-events: none; }
 .cmt-empty { padding: 28px 8px; text-align: center; font-size: 0.86rem; line-height: 1.6; color: var(--text-dim); }
 
-.cmt-badge { background: var(--danger); color: #fff; display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; font-size: 0.7rem; font-weight: 700; line-height: 1; cursor: pointer; }
-.cmt-badge:focus-visible, .cmt-panel button:focus-visible, .cmt-mini button:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+.cmt-mark { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 6px; background: #fff3bf; color: #7a5200; font-size: 0.72rem; font-weight: 700; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+.cmt-mark.unread, .cmt-badge { background: var(--danger); color: #fff; }
+.cmt-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; font-size: 0.7rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.cmt-mark:focus-visible, .cmt-badge:focus-visible, .cmt-panel button:focus-visible, .cmt-mini button:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
 
 .cmt-mini, .cmt-menu { position: fixed; z-index: 1190; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(16, 24, 40, .18); }
 .cmt-mini { display: flex; }
@@ -47,6 +53,11 @@
 .cmt-menu { padding: 4px; min-width: 190px; }
 .cmt-menu button { width: 100%; padding: 9px 10px; border-radius: 6px; text-align: left; }
 .cmt-mini button:hover, .cmt-menu button:hover, .cmt-menu button:focus { background: var(--primary-soft); outline: none; }
+
+@keyframes cmt-blink { 0%, 100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; } 50% { box-shadow: 0 0 0 3px #ffd43b; background-color: #fff3bf; } }
+.cmt-flash { animation: cmt-blink .8s ease-in-out 3; }
+.main .cmt-flash, .main [data-lec], .main [data-session] { scroll-margin-top: 80px; }
+@media (prefers-reduced-motion: reduce) { .cmt-flash { animation: none; box-shadow: 0 0 0 3px #ffd43b; } }
 
 /* 넓은 화면은 본문을 왼쪽으로 밀어 함께 보고, 좁은 화면은 겹쳐 띄운다 */
 @media (min-width: 1200px) {
@@ -61,4 +72,4 @@
     .cmt-mini button, .cmt-menu button { min-height: 44px; }
     .cmt-acts .btn, .cmt-send .btn { min-height: 40px; }
 }
-@media print { .cmt-panel, .cmt-mini, .cmt-menu, .cmt-badge { display: none !important; } body.cmt-open .main { margin-right: 0; padding-bottom: 0; } }
+@media print { .cmt-panel, .cmt-mini, .cmt-menu, .cmt-mark, .cmt-badge { display: none !important; } body.cmt-open .main { margin-right: 0; padding-bottom: 0; } }

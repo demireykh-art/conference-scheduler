@@ -1,5 +1,5 @@
 /**
- * agenda-comments.js — 화면 댓글: 드래그·우클릭 작성, 우측 패널, 태그 배지
+ * agenda-comments.js — 화면 댓글: 드래그·우클릭 작성, 우측 패널, 태그 배지, 원클릭 이동
  * 순수 로직은 agenda-comments-core.js, 작성기(@태그·캡처)는 change-requests-composer.js, 데이터 구조는 AGENDA_COMMENTS.md
  * 원본 행사·강의 데이터는 읽기만 한다. 쓰는 곳은 /agendaComments 와 (승격 시) /changeRequests 뿐이다.
  */
@@ -15,6 +15,7 @@ const newKey = () => ref().push().key;
 const main = document.querySelector('.main');
 
 let ITEMS = [], me = '', sub = null, loaded = false, error = '', BUSY = false;
+let LOCS = {};                     // 댓글 id → 이 화면에서 찾은 위치 { el, range, state }
 let ACTIVE_ID = '', DRAFT = null;  // DRAFT: { anchor, mount, composer }
 const REPLIES = {};                // 댓글 id → 쓰던 답글 { mount, composer }
 const FILTER = { tab: 'open', conferenceId: '', ids: null, label: '' };
@@ -32,10 +33,11 @@ function confId() {
     return '';
 }
 const conf = () => (IS_TT && typeof CONF !== 'undefined' && CONF) || null;
+const isHere = c => c.route === PAGE && (PAGE === 'index.html' || (c.conferenceId || '') === confId());
 const roomOf = c => (conf() && c.conferenceId === confId() ? K.resolvePlace(conf(), c).roomId : c.roomId);
 
 /* ============================================================
-   선택한 글·칸 → 댓글 대상
+   원문 ↔ 화면 요소
    ============================================================ */
 const SKIP = '.cmt-ui,button,select,textarea,script,style';
 function textNodes(el) {
@@ -99,36 +101,113 @@ function capture() {
     return Object.assign(t, { rects: [...range.getClientRects()] });
 }
 
+const byData = (sel, attr, v) => v && document.querySelector(`${sel}[${attr}="${CSS.escape(v)}"]`);
+/** 댓글이 가리키는 요소를 현재 화면에서 찾는다. state: ok·changed(원문 변경)·moved·gone·missing(화면에 없음) */
+function locate(c) {
+    let el = null, state = 'ok';
+    if (IS_TT) {
+        if (!conf()) return null;
+        const p = K.resolvePlace(conf(), c); state = p.state;
+        if (p.roomId && p.roomId !== CURRENT_ROOM) return { el: null, range: null, state };
+        el = byData('#sessions .lecture-row', 'data-lec', p.lectureId) || byData('#sessions .session-block', 'data-session', p.sessionId)
+            || (p.roomId ? (c.quote && !p.sessionId ? main : byData('.room-tab', 'data-room', p.roomId)) : c.quote ? main : null);
+    } else if (PAGE === 'index.html' && c.conferenceId) el = byData('.conf-card', 'data-id', c.conferenceId);
+    else if (c.lectureId) el = byData('tr', 'data-lec', c.lectureId);
+    else if (c.context) {
+        const rows = [...main.querySelectorAll(ROWS)];
+        el = rows[K.bestRow(rows.map(textOf), c.context, c.quote)] || null;
+    } else if (c.quote) el = main;
+    if (!el) return { el: null, range: null, state: state === 'ok' ? 'missing' : state };
+    if (!c.quote) return { el, range: null, state };
+    const nodes = textNodes(el), m = K.matchQuote(nodes.map(n => n.data), c.quote, c.nth);
+    if (!m) return { el: el === main ? null : el, range: null, state: state === 'gone' ? 'gone' : 'changed' };
+    const range = document.createRange();
+    range.setStart(nodes[m.start[0]], m.start[1]); range.setEnd(nodes[m.end[0]], m.end[1]);
+    return { el, range, state };
+}
+
 /* ============================================================
-   화면 배지: 룸 탭·행사 카드·행사 선택 목록
+   화면 표시: 원문 강조, 댓글 수, 방·행사 배지
    ============================================================ */
+const HL = window.CSS && CSS.highlights && window.Highlight ? CSS.highlights : null;   // 미지원 브라우저는 칸 강조로 대신
+const setHl = (name, ranges) => { if (HL) { if (ranges.length) { const h = new Highlight(...ranges); h.priority = name === 'cmt-focus' ? 1 : 0; HL.set(name, h); } else HL.delete(name); } };
+let FLASH = null;   // { id, el, until }
+
+const HOSTS = [['.lecture-row', '.lec-tags, .solo-break-line'], ['.session-block', '.session-sub, .solo-break-line'], ['.conf-card', '.conf-title-row'], ['tr', 'td, th']];
+function hostOf(el) {
+    const h = HOSTS.find(x => el.matches(x[0]));
+    return h ? el.querySelector(h[1]) || el : el;
+}
 function decorate() {
-    const keep = new Set();
-    const badge = (host, n, label, data) => {
-        let b = [...host.children].find(x => x.classList.contains('cmt-badge'));
-        if (!b) { b = document.createElement('span'); b.className = 'cmt-ui cmt-badge'; b.setAttribute('role', 'button'); b.tabIndex = 0; host.appendChild(b); }
-        if (b.textContent !== String(n)) b.textContent = n;
+    LOCS = {};
+    const keep = new Set(), groups = new Map();
+    const chip = (host, cls, text, label, data) => {
+        let b = [...host.children].find(x => x.classList.contains(cls) && !keep.has(x));
+        if (!b) { b = document.createElement('span'); b.className = 'cmt-ui ' + cls; b.setAttribute('role', 'button'); b.tabIndex = 0; host.appendChild(b); }
+        if (b.textContent !== text) b.textContent = text;
         b.title = label; b.setAttribute('aria-label', label); Object.assign(b.dataset, data); keep.add(b);
+        return b;
     };
-    const u = K.unreadCounts(ITEMS, me, roomOf), here = K.unreadCounts(ITEMS.filter(c => c.conferenceId === confId()), me, roomOf);
-    if (IS_TT) document.querySelectorAll('.room-tab[data-room]').forEach(t => {
-        const n = here.byRoom[t.dataset.room];
-        if (n) badge(t, n, `이 룸에서 나를 태그한 미확인 댓글 ${n}건`, { room: t.dataset.room });
-    });
-    if (PAGE === 'index.html') document.querySelectorAll('.conf-card[data-id]').forEach(t => {
-        const n = u.byConf[t.dataset.id];
-        if (n) badge(t.querySelector('.conf-title-row') || t, n, `이 행사에서 나를 태그한 미확인 댓글 ${n}건`, { conf: t.dataset.id });
-    });
-    document.querySelectorAll('.cs-select option').forEach(o => {
-        const n = u.byConf[o.value], had = o.dataset.acBase;
-        if (!n && had == null) return;
-        if (had == null) o.dataset.acBase = o.textContent;
-        const t = o.dataset.acBase + (n ? ` (새 댓글 ${n})` : '');
-        if (o.textContent !== t) o.textContent = t;
-    });
-    main.querySelectorAll('.cmt-badge').forEach(b => { if (!keep.has(b)) b.remove(); });
+    if (me) {
+        ITEMS.filter(isHere).forEach(c => {
+            const l = locate(c); if (!l) return;
+            LOCS[c.id] = l;
+            if (c.resolved || !l.el || l.el === main || l.el.matches('.room-tab')) return;
+            if (!groups.has(l.el)) groups.set(l.el, []);
+            groups.get(l.el).push(c);
+        });
+        groups.forEach((list, el) => {
+            const n = list.filter(c => K.isUnread(c, me)).length;
+            chip(hostOf(el), 'cmt-mark', `댓글 ${list.length}`, `댓글 ${list.length}건${n ? `, 확인하지 않은 태그 ${n}건` : ''} 보기`, { ids: list.map(c => c.id).join(',') })
+                .classList.toggle('unread', n > 0);
+        });
+        const u = K.unreadCounts(ITEMS, me, roomOf), here = K.unreadCounts(ITEMS.filter(c => c.conferenceId === confId()), me, roomOf);
+        if (IS_TT) document.querySelectorAll('.room-tab[data-room]').forEach(t => {
+            const n = here.byRoom[t.dataset.room];
+            if (n) chip(t, 'cmt-badge', String(n), `이 룸에서 나를 태그한 미확인 댓글 ${n}건`, { room: t.dataset.room });
+        });
+        if (PAGE === 'index.html') document.querySelectorAll('.conf-card[data-id]').forEach(t => {
+            const n = u.byConf[t.dataset.id];
+            if (n) chip(hostOf(t), 'cmt-badge', String(n), `이 행사에서 나를 태그한 미확인 댓글 ${n}건`, { conf: t.dataset.id });
+        });
+        document.querySelectorAll('.cs-select option').forEach(o => {
+            const n = u.byConf[o.value], had = o.dataset.acBase;
+            if (!n && had == null) return;
+            if (had == null) o.dataset.acBase = o.textContent;
+            const t = o.dataset.acBase + (n ? ` (새 댓글 ${n})` : '');
+            if (o.textContent !== t) o.textContent = t;
+        });
+    }
+    main.querySelectorAll('.cmt-mark, .cmt-badge').forEach(b => { if (!keep.has(b)) b.remove(); });
+    setHl('cmt-open', ITEMS.filter(c => !c.resolved && LOCS[c.id] && LOCS[c.id].range).map(c => LOCS[c.id].range));
+    paintFocus();
     watcher.takeRecords();   // 방금 내가 바꾼 것은 다시 처리하지 않는다
     if (!panel.hidden) renderList();
+}
+function paintFocus(off) {
+    const jumping = FLASH && Date.now() < FLASH.until ? LOCS[FLASH.id] : null;   // 이동 중에는 쓰던 댓글보다 이동한 곳을 강조
+    const d = !jumping && DRAFT && isHere(DRAFT.anchor) ? locate(DRAFT.anchor) : null, a = jumping || (!panel.hidden && !DRAFT && LOCS[ACTIVE_ID]);
+    const r = (d && d.range) || (a && a.range);
+    setHl('cmt-focus', r && !off ? [r] : []);
+    // 데이터 갱신으로 화면이 다시 그려져도 깜빡임과 스크롤을 새 요소에 이어 붙인다
+    if (jumping && jumping.el && jumping.el !== FLASH.el) { FLASH.el = jumping.el; reveal(jumping); }
+}
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const shown = el => !!(el && el.getClientRects().length);   // 접힘·필터로 숨은 칸은 찾지 못한 것으로 본다
+function reveal(l) {
+    const at = l.range && (l.el === main || l.el.offsetHeight > innerHeight / 2) ? l.range.startContainer.parentElement : l.el;   // 작은 칸은 칸 전체가 보이게
+    at.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: matchMedia('(max-width: 860px)').matches ? 'start' : 'center', inline: 'nearest' });
+    if (!l.range || !HL) {
+        l.el.classList.add('cmt-flash');
+        setTimeout(() => l.el.classList.remove('cmt-flash'), 2400);
+    }
+}
+function flash(id) {
+    const l = LOCS[id]; if (!l || !l.el) return;
+    const f = FLASH = { id, el: l.el, until: Date.now() + 2400 };
+    reveal(l);
+    if (calm()) return;
+    for (let i = 1; i <= 6; i++) setTimeout(() => { if (FLASH === f) paintFocus(i % 2 === 1); }, i * 320);
 }
 let timer = 0;
 const later = () => { clearTimeout(timer); timer = setTimeout(decorate, 120); };
@@ -156,19 +235,21 @@ function togglePanel(open) {
     panel.hidden = !open; document.body.classList.toggle('cmt-open', open);
     const link = document.querySelector('.side-link[href="#comments"]'); if (link) link.classList.toggle('active', open);
     if (open) renderList(); else { FILTER.ids = null; ACTIVE_ID = ''; }
+    paintFocus();
 }
 const scope = () => ({ tab: FILTER.tab, conferenceId: FILTER.conferenceId, ids: FILTER.ids });
 
+const STATE_TEXT = { changed: '원문 변경됨', moved: '다른 위치로 이동됨', gone: '대상이 삭제됨' };
 const shots = o => { const l = Object.values(o.images || {}); return l.length ? `<div class="cr-shots">${l.map((i, n) => `<a target="_blank" rel="noopener"><img data-path="${esc(i.path)}" alt="첨부 이미지 ${n + 1}"></a>`).join('')}</div>` : ''; };
 const tags = o => CR.tagsOf(o).length ? `<div class="chips">${CR.tagsOf(o).map(t => `<span class="chip">@${esc(t.name)}</span>`).join('')}</div>` : '';
 const requestOf = c => c.promoted && CR.items.find(r => r.id === c.promoted.requestId);
 
 function cardHtml(c, on) {
-    const rs = K.repliesOf(c), admin = AdminAuth.isAdmin();
+    const rs = K.repliesOf(c), st = LOCS[c.id] && STATE_TEXT[LOCS[c.id].state], admin = AdminAuth.isAdmin();
     const sent = c.promoted && (requestOf(c) || !CR.loaded);
     return `
-        <div class="cmt-place">${esc(K.placeText(c) || c.route)}</div>
-        ${K.isUnread(c, me) ? '<span class="cr-new">나를 태그함</span>' : ''}
+        <button type="button" class="cmt-go" data-act="go" title="이 위치로 이동">${esc(K.placeText(c) || c.route)}</button>
+        ${K.isUnread(c, me) ? '<span class="cr-new">나를 태그함</span>' : ''}${st ? `<span class="cmt-state">${st}</span>` : ''}
         ${c.quote ? `<blockquote>${esc(c.quote)}</blockquote>` : ''}
         <div class="cmt-meta"><b>${esc(c.createdByName)}</b> ${fmt(c.createdAt)}</div>
         ${c.body ? `<div class="cr-text">${esc(c.body)}</div>` : ''}${shots(c)}${tags(c)}
@@ -240,7 +321,7 @@ async function startDraft(t) {
     DRAFT = { anchor: t.anchor, mount, composer: makeComposer(mount, null, { ...COMPOSER, placeholder: '댓글 입력. @로 이사님 태그, 캡처는 Ctrl+V(맥은 ⌘V)' }) };
     togglePanel(true); $('.cmt-scroll').scrollTop = 0; DRAFT.composer.focus();
 }
-function endDraft() { DRAFT = null; draftEl.hidden = true; draftEl.innerHTML = ''; renderList(); }
+function endDraft() { DRAFT = null; draftEl.hidden = true; draftEl.innerHTML = ''; renderList(); paintFocus(); }
 
 async function run(fn, okMsg) {
     if (BUSY || !AdminAuth.requireEdit()) return false;
@@ -265,7 +346,7 @@ const setResolved = c => run(() => ref(c.id).update({ resolved: !c.resolved, res
     c.resolved ? '다시 열었습니다.' : '해결로 표시했습니다.');
 // 요청 등록과 '보냄' 표시를 한 번에 저장한다. 이미지 파일은 복사하지 않고 같은 경로를 함께 쓴다
 const promote = c => run(async () => {
-    const id = newKey(), r = K.toRequest(c, actor(), TS(), newKey());
+    const id = newKey(), r = K.toRequest(c, actor(), TS(), newKey(), location.href.replace(/[^/]*$/, ''));
     await database.ref().update({ ['changeRequests/' + id]: r, [`agendaComments/${c.id}/promoted`]: { requestId: id, uid: me, at: TS() } });
     logActivity('create', 'changeRequest', `댓글에서 수정 요청 "${r.title}" 등록`, { entityId: id });
 }, '수정 요청함에 승인 대기로 보냈습니다.');
@@ -280,7 +361,7 @@ const dropImages = (list, id) => list.forEach(o => Object.values(o.images || {})
     if (window.storage && i.path.startsWith(`changeRequests/${me}/${id}/`)) storage.ref(i.path).delete().catch(() => { });
 }));
 
-/* ---------- 카드 펼치기 + 읽음 ---------- */
+/* ---------- 원클릭 이동 ---------- */
 const MARKED = new Set();
 function markRead(c) {
     const k = c.id + ':' + K.repliesOf(c).length;
@@ -288,9 +369,55 @@ function markRead(c) {
     MARKED.add(k);
     ref(`${c.id}/readBy/${me}`).set(TS()).catch(e => { MARKED.delete(k); console.warn('댓글 읽음 처리 실패:', e.message); });
 }
-function openCard(id) {
+const until = (fn, ms) => new Promise(done => {
+    const end = Date.now() + ms;
+    (function tick() { const v = fn(); if (v || Date.now() > end) done(v); else setTimeout(tick, 120); })();
+});
+let JUMP = 0;
+/** 이동 주소로 들어왔는데 다른 행사가 열렸을 때 다시 이동한 댓글 id (무한 이동 방지) */
+function hopped(v) {
+    try { if (v === undefined) return sessionStorage.getItem('asls_cmtHop') || ''; sessionStorage.setItem('asls_cmtHop', v); } catch (e) { }
+}
+async function goTo(id, wait) {
     const c = ITEMS.find(x => x.id === id); if (!c) return;
-    ACTIVE_ID = id; togglePanel(true); markRead(c);
+    const link = K.linkFor(c), arrived = !!wait;   // arrived: 이동 주소로 막 들어온 화면
+    if (arrived) await until(() => isHere(c), 3000);
+    if (!isHere(c)) {
+        // 행사가 삭제되면 화면이 다른 행사로 바뀐다. 같은 댓글로는 한 번만 다시 이동한다
+        if (!link || (arrived && hopped() !== '' && hopped() === id)) {
+            hopped(''); ACTIVE_ID = id; togglePanel(true); markRead(c);
+            Toast.warning('댓글을 단 행사나 화면을 찾지 못해 이동할 수 없습니다.'); return;
+        }
+        if (composers().some(d => d.composer.dirty()) && !await confirmDialog('다른 화면으로 이동하면 쓰던 댓글이 사라집니다. 이동할까요?', { okText: '이동' })) return;
+        try { if (c.conferenceId) localStorage.setItem('asls_lastConfId', c.conferenceId); } catch (e) { }
+        hopped(arrived ? id : ''); location.href = link; return;
+    }
+    hopped('');
+    const n = ++JUMP;
+    ACTIVE_ID = id;
+    if (FILTER.ids && !FILTER.ids.includes(id)) FILTER.ids = null;
+    if (!K.filterComments([c], scope(), me).length) Object.assign(FILTER, { tab: c.resolved ? 'resolved' : 'open', conferenceId: '', ids: null });
+    confOnly.checked = !!FILTER.conferenceId;
+    togglePanel(true); markRead(c);
+    const card = [...listEl.children].find(x => x.dataset.id === id); if (card) card.scrollIntoView({ block: 'nearest' });
+    if (IS_TT) {
+        const ready = await until(conf, wait || 800);
+        if (n !== JUMP) return;
+        if (!ready) { Toast.warning('시간표를 불러오지 못했습니다. 행사가 삭제되었을 수 있습니다.'); return; }
+        const p = K.resolvePlace(conf(), c);
+        if (p.roomId && p.roomId !== CURRENT_ROOM) selectRoom(p.roomId);
+    } else if (PAGE === 'index.html' && !locate(c).el) {
+        const find = () => locate(c).el;
+        if (!await until(find, wait || 0)) { const t = document.querySelector('#confTabs .tab:not(.active)'); if (t) t.click(); }   // 공개/비공개 탭의 다른 쪽
+    }
+    await until(() => { const l = locate(c); return l && l.el; }, wait || 800);
+    if (n !== JUMP) return;
+    clearTimeout(timer); decorate();
+    const l = LOCS[id], ok = l && shown(l.el);
+    if (ok) flash(id);
+    if (!ok) Toast.warning('이 화면에서 댓글을 단 위치를 찾지 못했습니다. 내용이 바뀌었거나 검색·필터로 가려져 있을 수 있습니다.');
+    else if (l.state === 'gone') Toast.info('댓글을 단 대상이 삭제되어 가장 가까운 위치를 표시합니다.');
+    else if (l.state === 'changed') Toast.info('원문이 변경되어 댓글을 단 칸을 표시합니다.');
 }
 
 /* ---------- 패널 이벤트 ---------- */
@@ -308,20 +435,28 @@ panel.addEventListener('click', e => {
         const r = c.replies[b.dataset.r];
         if (ok && await run(() => ref(`${c.id}/replies/${b.dataset.r}`).remove(), '삭제했습니다.')) dropImages([r], c.id);
     });
-    if ((e.target.closest('a, button, .cmt-replybox') || !getSelection().isCollapsed)) return;
-    openCard(c.id);
+    if (act !== 'go' && (e.target.closest('a, button, .cmt-replybox') || !getSelection().isCollapsed)) return;
+    goTo(c.id);
 });
 $('.cmt-close').onclick = () => togglePanel(false);
 $('.cmt-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { FILTER.tab = b.dataset.tab; renderList(); } });
 confOnly.addEventListener('change', () => { FILTER.conferenceId = confOnly.checked ? confId() : ''; renderList(); });
 $('.cmt-only').onclick = () => { FILTER.ids = null; FILTER.conferenceId = ''; confOnly.checked = false; renderList(); };
 
-// 왼쪽 메뉴 '댓글' + 화면의 배지
-function openBadge(b) {
-    Object.assign(FILTER, { ids: null, label: '이 행사', tab: 'tagged', conferenceId: b.dataset.conf || '' });
-    if (b.dataset.room) { FILTER.ids = ITEMS.filter(c => c.conferenceId === confId() && c.route === PAGE && roomOf(c) === b.dataset.room).map(c => c.id); FILTER.label = '이 룸'; }
+// 왼쪽 메뉴 '댓글' + 화면의 댓글 수·배지
+function openChip(b) {
+    const ids = b.dataset.ids && b.dataset.ids.split(','), { room, conf: cid } = b.dataset;
+    Object.assign(FILTER, { ids: ids || null, label: ids ? '선택한 칸' : room ? '이 룸' : '이 행사', tab: ids ? 'open' : 'tagged', conferenceId: cid || '' });
+    if (room) FILTER.ids = ITEMS.filter(c => c.conferenceId === confId() && c.route === PAGE && roomOf(c) === room).map(c => c.id);
     confOnly.checked = false;
+    if (ids && ids.length === 1) return goTo(ids[0]);
     togglePanel(true);
+    if (!ids) goNewest();
+}
+/** 지금 필터 안에서 가장 최근의 미확인 태그 댓글로 이동 */
+function goNewest() {
+    const c = K.filterComments(ITEMS, scope(), me).find(x => K.isUnread(x, me));
+    if (c) goTo(c.id);
 }
 document.addEventListener('click', e => {
     const m = e.target.closest('.side-link[href="#comments"]');
@@ -330,13 +465,14 @@ document.addEventListener('click', e => {
         const sb = document.getElementById('sidebar'); if (sb) sb.classList.remove('open');
         if (!me) { AdminAuth.requireEdit(); return; }
         if (panel.hidden) { Object.assign(FILTER, { ids: null, conferenceId: '', tab: AC.unread() ? 'tagged' : 'open' }); confOnly.checked = false; }
+        if (e.target.closest('.side-badge')) { Object.assign(FILTER, { ids: null, conferenceId: '', tab: 'tagged' }); togglePanel(true); goNewest(); return; }   // 숫자를 누르면 바로 이동
         togglePanel(panel.hidden); return;
     }
-    const b = e.target.closest('.cmt-badge');
-    if (b) { e.preventDefault(); e.stopPropagation(); openBadge(b); }
+    const b = e.target.closest('.cmt-mark, .cmt-badge');
+    if (b) { e.preventDefault(); e.stopPropagation(); openChip(b); }
 }, true);
 document.addEventListener('keydown', e => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cmt-badge')) { e.preventDefault(); openBadge(e.target); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cmt-mark, .cmt-badge')) { e.preventDefault(); openChip(e.target); }
     if (e.key === 'Escape') { closeMenu(); hideMini(); }
 });
 
@@ -366,8 +502,10 @@ function showMini() {
 const whole = t => ({ ...t, anchor: { ...t.anchor, quote: '', nth: 0 } });
 function showMenu(x, y, cell, sel) {
     hideMini(); picked = sel || cell;
+    const n = cell ? ITEMS.filter(c => !c.resolved && LOCS[c.id] && LOCS[c.id].el === cell.el).map(c => c.id) : [];
     menu.innerHTML = (sel ? `<button type="button" role="menuitem" data-m="text">${ICON}선택한 글에 댓글 달기</button>` : '')
         + (cell ? `<button type="button" role="menuitem" data-m="cell">${ICON}${sel ? cell.kind + ' 전체에 댓글 달기' : cell.kind + '에 댓글 달기'}</button>` : '')
+        + (n.length ? `<button type="button" role="menuitem" data-m="view" data-ids="${esc(n.join(','))}">댓글 ${n.length}건 보기</button>` : '')
         + (sel ? '<button type="button" role="menuitem" data-m="copy">복사</button>' : '');
     menu._cell = cell;
     place(menu, x, y); menu.querySelector('button').focus({ preventScroll: true });
@@ -379,6 +517,7 @@ function showMenu(x, y, cell, sel) {
         const m = b.dataset.m, cell = box === menu ? menu._cell : picked;
         if (m === 'text') startDraft(picked);
         if (m === 'cell') startDraft(whole(cell));
+        if (m === 'view') { closeMenu(); openChip(b); }
         if (m === 'copy') { closeMenu(); navigator.clipboard.writeText(picked.anchor.quote).then(() => Toast.success('복사했습니다.'), () => Toast.error('복사하지 못했습니다.')); }
     });
 });
@@ -427,10 +566,18 @@ document.addEventListener('touchmove', e => { const p = e.touches[0]; if (press 
 ['touchend', 'touchcancel'].forEach(t => document.addEventListener(t, stopPress, { passive: true }));
 
 /* ============================================================
-   구독
+   구독 + 링크로 들어온 댓글 열기
    ============================================================ */
 const AC = window.AgendaComments = { unread: () => me ? K.unreadCounts(ITEMS, me).total : 0 };
-const changed = () => { CR.paintBadges(); decorate(); };
+let LINK = new URLSearchParams(location.search).get('comment') || '';
+function changed() {
+    CR.paintBadges(); decorate();
+    if (!loaded || !LINK) return;
+    const id = LINK; LINK = '';
+    const u = new URL(location.href); u.searchParams.delete('comment'); history.replaceState(history.state, '', u);   // 새로고침 때 다시 이동하지 않게
+    const c = ITEMS.find(x => x.id === id);
+    if (c) { if (K.isTagged(c, me) && !c.resolved) FILTER.tab = 'tagged'; goTo(id, 10000); } else Toast.warning('삭제된 댓글입니다.');
+}
 function watch() {
     if (CR.me === me) { if (!panel.hidden) renderList(); return; }
     if (sub) { sub.off(); sub = null; }

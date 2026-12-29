@@ -6,9 +6,16 @@ const a = { uid: 'a', name: '이사A' };
 const mk = (o, ts = 10) => ({ ...K.buildComment({ route: 'timetable.html', conferenceId: 'c1', conferenceTitle: '추계', day: '2026-10-31', roomId: 'r1', roomName: 'A룸', sessionId: 's1', lectureId: 'l1', label: '강의1', quote: '리프팅 장비', ...o }, { body: '확인', tags: [{ uid: 'b', name: '이사B' }], images: [] }, a, ts), id: (o && o.id) || 'x' });
 const conf = { rooms: { r1: { sessions: { s1: { lectures: { l1: {} } }, s2: {} } }, r2: { sessions: { s3: { lectures: { l2: {} } } } } } };
 
-test('앵커: 같은 문구 중 몇 번째인지', () => {
-    assert.equal(K.countBefore('09:00 최신 리프팅 장비 비교 리프팅장비', '09:00 최신 리프팅 장비 비교 ', '리프팅 장비'), 1);
-    assert.equal(K.countBefore('리프팅 장비', '', '리프팅 장비'), 0);
+test('앵커: 원문 일치(조각·공백 무시·n번째), 바뀌면 null', () => {
+    const t = ['  09:00 ', '최신 리프팅', ' 장비 비교', '리프팅장비'];
+    assert.deepEqual(K.matchQuote(t, '리프팅 장비', 0), { start: [1, 3], end: [2, 3] });
+    assert.deepEqual(K.matchQuote(t, '리프팅 장비', 1), { start: [3, 0], end: [3, 5] });
+    assert.deepEqual(K.matchQuote(t, '리프팅 장비', 9).start, [3, 0], '개수가 줄면 마지막 것');
+    assert.equal(K.matchQuote(['최신 레이저 비교'], '리프팅 장비', 0), null);
+    assert.equal(K.matchQuote(t, ' ', 0), null);
+    assert.equal(K.countBefore(t.join(''), t.slice(0, 3).join(''), '리프팅 장비'), 1);
+    assert.equal(K.bestRow(['이름 소속', '김리윤 루미의원 3점', '유경훈 루미의원 9점'], '유경훈 루미의원 7점', ''), 2);
+    assert.equal(K.bestRow(['이름 소속'], '유경훈 루미의원', ''), -1);
 });
 test('앵커: 강의 이동은 따라가고, 삭제되면 세션 → 룸으로 대체', () => {
     const p = o => { const r = K.resolvePlace(conf, { roomId: 'r1', sessionId: 's1', lectureId: 'l1', ...o }); return [r.roomId, r.sessionId, r.lectureId, r.state].join('|'); };
@@ -32,14 +39,19 @@ test('@태그 필터 + 좌측·행사·룸 배지 수', () => {
     assert.deepEqual([f('tagged'), f('open'), f('resolved'), f('open', { conferenceId: 'c2' }), f('open', { ids: ['1', '4'] })], ['123', '1234', '5', '3', '14']);
     assert.deepEqual(K.unreadCounts([mk({})], 'b', () => 'r9').byRoom, { r9: 1 }, '이동한 강의는 현재 룸으로');
 });
+test('원클릭 이동 주소', () => {
+    assert.equal(K.linkFor(mk({ id: 'k' })), 'timetable.html?id=c1&day=2026-10-31&room=r1&session=s1&lec=l1&comment=k');
+    assert.equal(K.linkFor(mk({ id: 'k', route: 'speakers.html', conferenceId: '' })), 'speakers.html?comment=k');
+    for (const route of ['javascript:alert(1)', '//evil.com/x.html', '../x.html', '']) assert.equal(K.linkFor(mk({ route })), '');
+});
 test('수정 요청함으로 보내기: 본문·캡처·태그 복사, 승인 대기', () => {
     const c = mk({}); c.images = [{ path: 'changeRequests/a/x/1.jpg', name: 'n' }];
-    const r = K.toRequest(c, { uid: 'c', name: 'C' }, 50, 'ev');
+    const r = K.toRequest(c, { uid: 'c', name: 'C' }, 50, 'ev', 'https://h/');
     assert.equal(r.status, 'pending_approval'); assert.equal(r.title, '확인');
-    assert.ok(r.body.startsWith('확인\n') && r.body.includes('"리프팅 장비"') && r.body.includes('추계 · 2026-10-31 · A룸 · 강의1'));
+    assert.ok(r.body.startsWith('확인\n') && r.body.includes('"리프팅 장비"') && r.body.includes('추계 · 2026-10-31 · A룸 · 강의1') && r.body.includes('https://h/timetable.html?id=c1'));
     assert.deepEqual(r.images, c.images); assert.deepEqual(r.taggedUsers, [{ uid: 'b', name: '이사B', by: 'c', at: 50 }]);
     assert.deepEqual(CR.notices(r, 'b', false), ['tag']);
-    c.body = '가'.repeat(5000); assert.ok(K.toRequest(c, a, 1, 'e').body.length <= CR.LIMITS.body);
+    c.body = '가'.repeat(5000); assert.ok(K.toRequest(c, a, 1, 'e', '').body.length <= CR.LIMITS.body);
 });
 
 let tg; try { tg = require('targaryen'); } catch (e) { }
@@ -65,7 +77,7 @@ test('보안 규칙', { skip: !tg && 'targaryen 미설치' }, () => {
     const done = uid => ({ 'agendaComments/x/resolved': true, 'agendaComments/x/resolvedInfo': { uid, name: 'n', at: now } });
     assert.ok(up('b', done('b')) && !up('b', done('a')) && !up('p', done('p')));
     assert.ok(up('b', { 'agendaComments/x/resolved': false, 'agendaComments/x/resolvedInfo': null }, { resolved: true, resolvedInfo: { uid: 'a', name: 'n', at: 7 } }));
-    const send = (u, x) => up(u, { 'changeRequests/n': strip(K.toRequest(seed, { uid: u, name: 'n' }, now, 'e')), 'agendaComments/x/promoted': { requestId: 'n', uid: u, at: now } }, x);
+    const send = (u, x) => up(u, { 'changeRequests/n': strip(K.toRequest(seed, { uid: u, name: 'n' }, now, 'e', '')), 'agendaComments/x/promoted': { requestId: 'n', uid: u, at: now } }, x);
     assert.ok(send('b') && send('dir') && !send('p'), '승격 1회 저장');
     assert.ok(!send('b', { promoted: { requestId: 'old', uid: 'a', at: 1 } }) && send('b', { promoted: { requestId: 'gone', uid: 'a', at: 1 } }), '중복 승격 거부, 요청이 지워졌으면 다시 허용');
 });

@@ -5,6 +5,7 @@
 (function (root) {
     const CR = typeof module !== 'undefined' && module.exports ? require('./change-requests-core.js') : root.ChangeRequests;
     const LIMITS = { quote: 1000, context: 300, label: 200 };
+    const ROUTE = /^[a-z][a-z-]*\.html$/;
 
     const squash = s => String(s || '').replace(/\s+/g, '');
     const toList = v => Object.entries(v || {}).filter(([, c]) => c && c.createdBy && c.route).map(([id, c]) => Object.assign({}, c, { id }));
@@ -12,6 +13,23 @@
         .sort((a, b) => (a.at || 0) - (b.at || 0) || (a.id < b.id ? -1 : 1));
 
     /* ---------- 원문 앵커 ---------- */
+    /**
+     * 글 조각 배열(texts)에서 quote 를 찾아 { start:[조각, 위치], end:[조각, 위치(끝 다음)] } 를 돌려준다. 없으면 null.
+     * 공백·줄바꿈은 무시하고 비교한다. nth = 같은 글이 여러 번 나올 때 몇 번째인지(0부터). 그만큼 없으면 마지막 것.
+     */
+    function matchQuote(texts, quote, nth) {
+        const q = squash(quote); if (!q) return null;
+        let flat = ''; const map = [];
+        texts.forEach((t, i) => { for (let k = 0; k < t.length; k++) if (!/\s/.test(t[k])) { flat += t[k]; map.push([i, k]); } });
+        let at = -1, from = 0;
+        for (let n = 0; n <= (nth || 0); n++) {
+            const p = flat.indexOf(q, from); if (p < 0) break;
+            at = p; from = p + 1;
+        }
+        if (at < 0) return null;
+        const e = map[at + q.length - 1];
+        return { start: map[at], end: [e[0], e[1] + 1] };
+    }
     /** 선택 시작 전까지의 글(before)을 보고 같은 문구 중 몇 번째인지 센다 */
     function countBefore(full, before, quote) {
         const f = squash(full), q = squash(quote), end = squash(before).length;
@@ -19,6 +37,19 @@
         while (p >= 0 && p < end) { n++; p = f.indexOf(q, p + 1); }
         return n;
     }
+    /** ID 가 없는 표·카드에서 저장해 둔 앞부분(context)과 가장 비슷한 행의 순번. 없으면 -1 */
+    function bestRow(rowTexts, context, quote) {
+        const c = squash(context), q = squash(quote);
+        let best = -1, score = 0;
+        rowTexts.forEach((t, i) => {
+            const s = squash(t); let k = 0;
+            while (k < c.length && k < s.length && c[k] === s[k]) k++;
+            const v = k + (q && s.includes(q) ? 0.5 : 0);
+            if (v > score) { score = v; best = i; }
+        });
+        return c && score >= Math.min(6, c.length) ? best : -1;
+    }
+
     /* ---------- 시간표 위치 ---------- */
     /**
      * 저장된 룸·세션·강의가 지금 어디 있는지.
@@ -40,6 +71,21 @@
         }
         if (rooms[c.roomId]) return out(c.roomId, '', '', c.sessionId || c.lectureId ? 'gone' : 'ok');
         return out('', '', '', c.roomId ? 'gone' : 'ok');
+    }
+
+    /** 원클릭 이동 주소. route 는 이 폴더의 화면 파일명만 허용한다 */
+    function linkFor(c) {
+        if (!ROUTE.test(c.route || '')) return '';
+        const p = new URLSearchParams();
+        if (c.conferenceId) p.set('id', c.conferenceId);
+        if (c.route === 'timetable.html') {
+            if (c.day) p.set('day', c.day);
+            if (c.roomId) p.set('room', c.roomId);
+            if (c.sessionId) p.set('session', c.sessionId);
+            if (c.lectureId) p.set('lec', c.lectureId);
+        }
+        p.set('comment', c.id);
+        return c.route + '?' + p;
     }
 
     /* ---------- 태그·알림 ---------- */
@@ -88,10 +134,11 @@
     }
     const buildReply = (v, actor, ts) => ({ body: v.body, images: v.images || [], taggedUsers: CR.mergeTags(null, v.tags || [], actor.uid, ts), uid: actor.uid, name: actor.name, at: ts });
 
-    /** 댓글 → 수정 요청(승인 대기). 본문·캡처·@태그를 복사하고 위치·원문을 덧붙인다 */
-    function toRequest(c, actor, ts, evKey) {
-        const tail = ['', '', `[댓글 위치] ${placeText(c) || c.route}`];
+    /** 댓글 → 수정 요청(승인 대기). 본문·캡처·@태그를 복사하고 위치·원문·링크를 덧붙인다 */
+    function toRequest(c, actor, ts, evKey, baseUrl) {
+        const link = linkFor(c), tail = ['', '', `[댓글 위치] ${placeText(c) || c.route}`];
         if (c.quote) tail.push(`[원문] "${c.quote}"`);
+        if (link) tail.push(`[바로 가기] ${baseUrl || ''}${link}`);
         const t = tail.join('\n');
         return {
             title: (CR.autoTitle(c.body) || CR.autoTitle(c.quote) || '댓글에서 보낸 요청').slice(0, CR.LIMITS.title),
@@ -104,7 +151,7 @@
         };
     }
 
-    const AC = { LIMITS, squash, toList, repliesOf, countBefore, resolvePlace, isTagged, isUnread, unreadCounts, filterComments, placeText, buildComment, buildReply, toRequest };
+    const AC = { LIMITS, squash, toList, repliesOf, matchQuote, countBefore, bestRow, resolvePlace, linkFor, isTagged, isUnread, unreadCounts, filterComments, placeText, buildComment, buildReply, toRequest };
     if (typeof module !== 'undefined' && module.exports) { module.exports = AC; return; }
     root.AgendaCommentsCore = AC;
 })(typeof window !== 'undefined' ? window : globalThis);
