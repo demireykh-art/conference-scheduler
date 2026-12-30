@@ -113,7 +113,9 @@ window.setAttendance = function (id, status) {
 
 /* ------------------------------------------------------------
    강의목록/사회자에 있는 사람을 연자 마스터에 자동 반영
-   (마스터에 id·이름으로 없는 사람만 1회 추가)
+   (id 없이 이름만 들어온 사람 중 마스터에 같은 이름이 없는 사람만 1회 추가)
+   ★ id가 있는데 마스터에 없으면 '삭제한 연자'다(id는 마스터 등록 때만 생김).
+     예전엔 이들도 새 id로 다시 만들어, 삭제한 중복 연자가 페이지를 열 때마다 살아났다.
    ------------------------------------------------------------ */
 function normSpkName(s) { return (s || '').trim().toLowerCase(); }
 
@@ -126,7 +128,6 @@ function maybeSyncFromLectures() {
 
 function syncSpeakersFromLectures() {
     CONFS_READY.then(confs => {
-        const byId = new Set(SPEAKERS.map(s => s.id));
         const byName = new Set();
         SPEAKERS.forEach(s => { [s.nameKo, s.nameEn].forEach(n => { const v = normSpkName(n); if (v) byName.add(v); }); });
 
@@ -136,7 +137,7 @@ function syncSpeakersFromLectures() {
             if (!sp) return;
             const nk = normSpkName(sp.nameKo), ne = normSpkName(sp.nameEn);
             if (!nk && !ne) return;
-            if (sp.id && byId.has(sp.id)) return;
+            if (sp.id) return;   // 이미 등록돼 있거나, 등록 후 삭제된 연자 → 되살리지 않음
             if ((nk && byName.has(nk)) || (ne && byName.has(ne))) return;
             const key = nk || ne;
             if (seen.has(key)) return;
@@ -596,11 +597,14 @@ window.copyCvLinkBtn = function () { doSaveSpeaker(false).then(id => copyCVLink(
 window.deleteSpeaker = async function (id) {
     if (!AdminAuth.requireEdit()) return;
     const s = SPEAKERS.find(x => x.id === id);
-    const ok = await confirmDialog(`"${s ? s.nameKo : ''}" 연자를 삭제할까요?`, { danger: true, okText: '삭제' });
+    const name = s ? (s.nameKo || s.nameEn || '') : '';
+    const used = CONFS.filter(c => c._m && c._m.assigned.has(id)).map(c => c.title || '(제목 없음)');
+    const note = used.length ? ` 강의·좌장에 배정된 연자입니다(${used.join(', ')}). 삭제해도 강의에 적힌 이름은 그대로 남고, 이 목록에서만 빠집니다.` : '';
+    const ok = await confirmDialog(`"${name}" 연자를 삭제할까요?${note}`, { danger: true, okText: '삭제' });
     if (!ok) return;
     SPK_ROOT.child(id).remove()
         .then(() => {
-            logActivity('delete', 'speaker', `연자 "${s ? s.nameKo : ''}" 삭제`, { entityId: id });
+            logActivity('delete', 'speaker', `연자 "${name}" 삭제`, { entityId: id });
             Toast.success('삭제되었습니다.');
         })
         .catch(e => Toast.error('삭제 실패: ' + e.message));
