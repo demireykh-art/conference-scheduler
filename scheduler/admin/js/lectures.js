@@ -36,6 +36,23 @@ document.getElementById('catFilter').innerHTML =
 
 document.getElementById('lecSearch').addEventListener('input', renderPool);
 
+// 헤더 필터(엑셀식 다중선택) — lecture-filters.js
+let CONF_GRADES = {};        // 참여사 id → { grade } (이 행사 등급)
+let CONF_GRADE_ORDER = null; // 이 행사 부스 등급 순서
+function lfMasterSpeaker(s) {
+    if (s.id) { const m = Masters.speaker(s.id); if (m) return m; }
+    const same = Masters.speakers.filter(m => s.nameKo && m.nameKo === s.nameKo);   // 연결이 끊긴 연자: 동명이인이 없을 때만 이름으로 찾는다
+    return same.length === 1 ? same[0] : null;
+}
+function lfContext(placed) {
+    return {
+        placed, speaker: lfMasterSpeaker, grades: CONF_GRADE_ORDER || DEFAULT_BOOTH_GRADES,
+        grade: l => (CONF_GRADES[l.partnerId] || {}).grade || ''
+    };
+}
+LectureFilters.init({ list: () => searchedPool(), ctx: () => lfContext(placedRoomsMap()), onChange: () => renderPool() });
+document.addEventListener('masters-change', () => renderPool());   // 연자 구분이 늦게 도착하거나 바뀌면 다시 적용
+
 // 정렬 드롭다운 (제목순/등록순)
 (function initLecSort() {
     const sel = document.getElementById('lecSort');
@@ -150,13 +167,18 @@ window.onConfChange = function () {
     renderSubHint();
 };
 
-let _poolSub = null, _roomsSub = null, _boothSub = null;
+let _poolSub = null, _roomsSub = null, _boothSub = null, _gradeSub = null;
 function subscribeConf() {
     try { if (CONF_ID) localStorage.setItem('asls_lastConfId', CONF_ID); } catch (e) { }
     document.getElementById('poolArea').style.display = '';
     if (_poolSub) _poolSub.off();
     if (_roomsSub) _roomsSub.off();
     if (_boothSub) _boothSub.off();
+    if (_gradeSub) _gradeSub.off();
+    LectureFilters.clear();   // 룸·연자·등급 값은 행사마다 달라 행사를 바꾸면 헤더 필터를 비운다
+    CONF_GRADES = {}; CONF_GRADE_ORDER = null;
+    _gradeSub = adminConfRef().child('confPartners');
+    _gradeSub.on('value', snap => { CONF_GRADES = snap.val() || {}; renderPool(); });
     _poolSub = adminConfRef().child('lecturePool');
     _poolSub.on('value', snap => { POOL = toOrderedArray(snap.val()); renderPool(); document.dispatchEvent(new CustomEvent('pool-change')); });
     _roomsSub = adminConfRef().child('rooms');
@@ -166,7 +188,9 @@ function subscribeConf() {
     _boothSub.on('value', snap => {
         const v = snap.val();
         CONF_BOOTH_COLS = (v && Array.isArray(v.columns)) ? v.columns : null;
+        CONF_GRADE_ORDER = (v && Array.isArray(v.grades)) ? v.grades : null;
         renderTypeChecks();
+        LectureFilters.refresh();
     });
 }
 
@@ -278,12 +302,11 @@ function sortPool(list, mode) {
     return sortList(list, mode, 'titleKo');
 }
 
-function renderPool() {
-    const placedMap = placedRoomsMap();
+// 상단 검색어·분류까지 적용한 강의 (헤더 필터 선택지의 기준)
+function searchedPool() {
     const q = document.getElementById('lecSearch').value.trim().toLowerCase();
     const cat = document.getElementById('catFilter').value;
 
-    // 기준집합(baseList): 검색·분류만 반영 (일정/미배치/중복 토글과 무관) → 모든 개수의 기준
     let baseList = sortPool(POOL, LEC_SORT);
     if (cat) baseList = baseList.filter(l => (l.categories || []).includes(cat));
     if (q) baseList = baseList.filter(l => {
@@ -292,6 +315,14 @@ function renderPool() {
             .join(' ').toLowerCase();
         return hay.includes(q);
     });
+    return baseList;
+}
+
+function renderPool() {
+    const placedMap = placedRoomsMap();
+    // 기준집합(baseList): 검색·분류·헤더 필터만 반영 (일정/미배치/중복 토글과 무관) → 모든 개수의 기준
+    const baseList = LectureFilters.filter(searchedPool(), lfContext(placedMap));
+    LectureFilters.refresh();
 
     renderDateFilter(baseList, placedMap);
     renderOrphanBanner();   // 풀에 없는 배치 강의(고아) 안내 — 목록이 비어도 항상 표시

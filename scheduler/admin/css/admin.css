@@ -1859,6 +1859,7 @@ body.view-blocked .main-body { display: none !important; }
 /* ---------- 연자명이 음절 단위로 잘려 줄바꿈되지 않도록 ---------- */
 .spk-name { white-space: nowrap; }                     /* 이름 하나는 통째로 — 여러 명은 쉼표 뒤에서만 줄바꿈 */
 .pool-table td[data-label="연자"] { word-break: keep-all; }
+.pool-table td[data-label="시간"] { white-space: nowrap; }
 .gl-spk, .gl-comp, .gl-prod { word-break: keep-all; }  /* 등급별 구성표 연자·업체·제품도 동일 */
 
 /* ---------- '강의 없음(불참)' 표시 ---------- */
@@ -2076,6 +2077,37 @@ body.view-blocked .main-body { display: none !important; }
 .role-filter-list label:first-child { border-bottom: 1px solid var(--border); border-radius: 7px 7px 0 0; margin-bottom: 4px; }
 .role-filter-list input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 @media (max-width: 640px) { .role-filter, .role-filter-btn { flex: 1 1 auto; } }
+/* 강의 관리 — 헤더 필터 (엑셀식 검색 + 다중선택) */
+.lf-main { max-width: 220px; }
+.lf-main.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.lf-th { display: inline-flex; align-items: center; gap: 4px; margin: -6px -17px -6px -8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.lf-th::after { content: ''; flex: none; width: 5px; height: 5px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.lf-th:hover, .lf-th[aria-expanded="true"] { background: var(--primary-soft); color: var(--primary); }
+.lf-th.active { color: var(--primary); font-weight: 700; }
+.lf-n { min-width: 17px; padding: 1px 5px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.68rem; line-height: 15px; text-align: center; }
+.lf-n[hidden], .lf-panel[hidden], .lf-mobile { display: none; }
+.lf-panel { position: fixed; z-index: 1300; display: flex; flex-direction: column; width: 300px; max-width: calc(100vw - 24px); background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.16); outline: none; font-size: 0.86rem; }
+.lf-search { flex: none; margin: 10px 10px 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.lf-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; }
+.lf-sec + .lf-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.lf-sec-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; color: var(--text-dim); font-size: 0.76rem; font-weight: 700; }
+.lf-sec-head button { padding: 4px 0 4px 8px; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.lf-sec label { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 7px; cursor: pointer; }
+.lf-sec label:hover { background: var(--primary-soft); }
+.lf-sec label input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.lf-sec label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lf-sec label em { flex: none; color: var(--text-dim); font-style: normal; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.lf-empty { padding: 24px 10px; color: var(--text-dim); text-align: center; }
+.lf-foot { flex: none; display: flex; justify-content: space-between; padding: 8px 10px; border-top: 1px solid var(--border); }
+.lf-reset:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 640px) {
+    .lf-main { flex: 1 1 44%; max-width: none; }
+    .lf-mobile { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 6px; }
+    .lf-mobile .lf-th { flex: 1 1 auto; justify-content: center; margin: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 0.82rem; }
+    .lf-mobile .lf-th.active { border-color: var(--primary); }
+    .lf-search { font-size: 16px; }   /* iOS 자동 확대 방지 */
+    .lf-sec label { padding: 10px 8px; }
+}
 .spk-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .spk-cell .spk-avatar { flex-shrink: 0; }
 .spk-lines { min-width: 0; flex: 1; }
