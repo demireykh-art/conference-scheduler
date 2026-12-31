@@ -32,15 +32,11 @@
                 <div class="toolbar-row">
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                         <input type="text" id="spkSearch" placeholder="🔍 이름/소속 검색" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:0.86rem;width:220px">
-                        <select id="spkRoleFilter" onchange="onSpkRoleFilter()" title="ASLS 관계자 구분으로 명단 뽑기" style="padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.84rem">
-                            <option value="">전체 연자</option>
-                            <option value="asls">⭐ ASLS 관계자 전체</option>
-                            <option value="amb">엠베서더</option>
-                            <option value="exec">ASLS 임원</option>
-                            <option value="advisor">ASLS 고문</option>
-                            <option value="moderator">좌장(사회 가능)</option>
-                            <option value="invited">초청연자</option>
-                        </select>
+                        <div class="role-filter" id="spkRoleBox">
+                            <button type="button" class="role-filter-btn" id="spkRoleFilter" aria-haspopup="true" aria-expanded="false" aria-controls="spkRoleList" title="ASLS 구분으로 명단 뽑기 (여러 개 선택 가능)"><span id="spkRoleText">전체 연자</span></button>
+                            <button type="button" class="role-filter-reset" id="spkRoleReset" onclick="clearSpkRoles()" title="ASLS 구분 선택 모두 해제" hidden>초기화</button>
+                            <div class="role-filter-list" id="spkRoleList" role="group" aria-label="ASLS 구분 (여러 개 선택 가능)" hidden></div>
+                        </div>
                         <select id="spkSort" style="padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.84rem"></select>
                         <span style="color:var(--text-dim);font-size:0.85rem">표시 <span id="spkShownCount">0</span> / 총 <span id="spkCount">0</span>명</span>
                     </div>

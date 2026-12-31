@@ -2062,6 +2062,20 @@ body.view-blocked .main-body { display: none !important; }
 .att-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 0.85rem; }
 .att-bar label { font-weight: 600; }
 .att-bar select { padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.84rem; background: #fff; color: var(--text); max-width: 100%; }
+/* ASLS 구분 필터 — 다중선택 드롭다운 */
+.role-filter { position: relative; display: flex; align-items: center; gap: 6px; max-width: 100%; }
+.role-filter-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 0.84rem; cursor: pointer; }
+.role-filter-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-filter-btn::after { content: ''; flex: none; width: 6px; height: 6px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.role-filter-btn[aria-expanded="true"] { border-color: var(--primary); }
+.role-filter-reset { flex: none; padding: 9px 6px; border: 0; background: none; color: var(--primary); font: inherit; font-size: 0.82rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.role-filter-reset[hidden], .role-filter-list[hidden] { display: none; }
+.role-filter-list { position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; width: 230px; max-width: calc(100vw - 32px); max-height: 60vh; overflow-y: auto; padding: 6px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.16); }
+.role-filter-list label { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 7px; font-size: 0.86rem; cursor: pointer; }
+.role-filter-list label:hover { background: var(--primary-soft); }
+.role-filter-list label:first-child { border-bottom: 1px solid var(--border); border-radius: 7px 7px 0 0; margin-bottom: 4px; }
+.role-filter-list input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+@media (max-width: 640px) { .role-filter, .role-filter-btn { flex: 1 1 auto; } }
 .spk-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .spk-cell .spk-avatar { flex-shrink: 0; }
 .spk-lines { min-width: 0; flex: 1; }

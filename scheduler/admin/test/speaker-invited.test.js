@@ -29,7 +29,7 @@ function load(db) {
     emit();
     return {
         ctx, els, out, el, html: () => els.spkBody.innerHTML,
-        filter(role) { el('spkRoleFilter').value = role; ctx.onSpkRoleFilter(); return [...els.spkBody.innerHTML.matchAll(/editSpeaker\('(.*?)'\)/g)].map(m => m[1]).sort(); }
+        filter(role) { ctx.onSpkRoleFilter(''); if (role) ctx.onSpkRoleFilter(role, true); return [...els.spkBody.innerHTML.matchAll(/editSpeaker\('(.*?)'\)/g)].map(m => m[1]).sort(); }
     };
 }
 const seed = () => ({

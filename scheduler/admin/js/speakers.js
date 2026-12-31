@@ -186,12 +186,42 @@ document.getElementById('spkSearch').addEventListener('input', e => {
 })();
 
 // ASLS 관계자 구분 필터 (엠베서더/임원/고문/좌장/초청연자/관계자전체) — 초청연자는 '관계자 전체'에 넣지 않는다
-let SPK_ROLE = '';
-window.onSpkRoleFilter = function () {
-    const sel = document.getElementById('spkRoleFilter');
-    SPK_ROLE = sel ? sel.value : '';
+// 여러 개 고르면 하나라도 해당하는 연자를 표시(OR), 아무것도 안 고르면 전체 연자
+const SPK_ROLE_OPTIONS = [['asls', '⭐ ASLS 관계자 전체'], ['amb', '엠베서더'], ['exec', 'ASLS 임원'], ['advisor', 'ASLS 고문'], ['moderator', '좌장(사회 가능)'], ['invited', '초청연자']];
+const SPK_ROLES = new Set();
+// 선택 요약: 0개 = '', 1개 = 라벨, 2개 이상 = '첫 라벨 외 N건' (선택 순서와 무관하게 목록 순서 기준)
+function roleSummary(labels) {
+    const on = SPK_ROLE_OPTIONS.filter(([k]) => SPK_ROLES.has(k)).map(([k, l]) => labels ? labels[k] : l);
+    return on.length > 1 ? `${on[0]} 외 ${on.length - 1}건` : on[0] || '';
+}
+function syncRoleFilter() {
+    document.getElementById('spkRoleText').textContent = roleSummary() || '전체 연자';
+    document.getElementById('spkRoleReset').hidden = !SPK_ROLES.size;
+    document.querySelectorAll('#spkRoleList input').forEach(i => { i.checked = i.value ? SPK_ROLES.has(i.value) : !SPK_ROLES.size; });
+}
+window.onSpkRoleFilter = function (role, on) {
+    if (!role) SPK_ROLES.clear();   // '전체 연자' = 선택 모두 해제
+    else if (on) SPK_ROLES.add(role);
+    else SPK_ROLES.delete(role);
+    syncRoleFilter();
     renderSpeakers();
 };
+window.clearSpkRoles = function () {
+    onSpkRoleFilter('');
+    document.getElementById('spkRoleFilter').focus();   // [초기화] 버튼이 숨겨지므로 포커스를 돌려준다
+};
+(function initRoleFilter() {
+    const box = document.getElementById('spkRoleBox'), btn = document.getElementById('spkRoleFilter'), list = document.getElementById('spkRoleList');
+    list.innerHTML = [['', '전체 연자'], ...SPK_ROLE_OPTIONS].map(([k, l]) =>
+        `<label><input type="checkbox" value="${k}" autocomplete="off" onchange="onSpkRoleFilter(this.value, this.checked)"> ${l}</label>`).join('');
+    syncRoleFilter();
+    const toggle = open => { list.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+    btn.addEventListener('click', () => toggle(list.hidden));
+    document.addEventListener('pointerdown', e => { if (!list.hidden && !box.contains(e.target)) toggle(false); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) { toggle(false); btn.focus(); } });
+    // Tab 으로 목록을 벗어나도 닫는다
+    box.addEventListener('focusout', e => { if (!list.hidden && e.relatedTarget && !box.contains(e.relatedTarget)) toggle(false); });
+})();
 function matchRole(s, role) {
     switch (role) {
         case 'asls': return isAslsStaff(s) || !!s.roleModerator;
@@ -212,7 +242,7 @@ function filteredSpeakers() {
         ? SPEAKERS.filter(s => [s.nameKo, s.nameEn, s.affiliationKo, s.affiliationEn]
             .some(v => (v || '').toLowerCase().includes(q)))
         : SPEAKERS.slice();
-    if (SPK_ROLE) list = list.filter(s => matchRole(s, SPK_ROLE));
+    if (SPK_ROLES.size) list = list.filter(s => [...SPK_ROLES].some(r => matchRole(s, r)));
     const c = attConf();
     if (ATT_FILTER && c) list = list.filter(s => Participation.attendance(c, s.id).status === ATT_FILTER);
     return sortList(list, SPK_SORT, 'nameKo');
@@ -248,10 +278,10 @@ window.exportSpeakersExcel = function () {
         ...(withScore ? [{ wch: 9 }, { wch: 6 }, { wch: 6 }, { wch: 40 }] : []), ...(c ? [{ wch: 24 }] : [])];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '연자');
-    const tag = SPK_ROLE && SPK_ROLE_LABEL[SPK_ROLE] ? '_' + SPK_ROLE_LABEL[SPK_ROLE] : '';
+    const roleTag = roleSummary(SPK_ROLE_LABEL), tag = roleTag ? '_' + roleTag.replace(/\s+/g, '') : '';
     const d = new Date(), p = n => String(n).padStart(2, '0');
     XLSX.writeFile(wb, `연자리스트${tag}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`);
-    Toast.success(`엑셀 ${list.length}명 다운로드${tag ? ' (' + SPK_ROLE_LABEL[SPK_ROLE] + ')' : ''}`);
+    Toast.success(`엑셀 ${list.length}명 다운로드${roleTag ? ` (${roleTag})` : ''}`);
 };
 
 // ASLS 관계자 여부 및 배지
