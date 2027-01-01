@@ -161,12 +161,13 @@ exports.boardReview = onCall({ region: 'asia-northeast3', timeoutSeconds: 60 }, 
     const email = String(u.email || '').trim().toLowerCase();
     if (!email) throw new HttpsError('failed-precondition', '이사회 앱 계정 이메일이 없습니다.');
     if (!u.emailVerified) throw new HttpsError('failed-precondition', '이메일 인증이 확인된 계정만 편집자로 자동 승인할 수 있습니다.');
-    const us = (await db.ref('/users').orderByChild('email').equalTo(email).once('value')).val() || {};
-    const found = Object.entries(us);
-    if (found.some(([, v]) => v && (v.role === 'admin' || v.role === 'editor'))) return { status: 'already' };
-    const pend = found.filter(([, v]) => v && v.role === 'pending');
-    if (pend.length) {
-      await Promise.all(pend.map(([uid]) => db.ref(`/users/${uid}/role`).set('editor')));
+    // 대상 계정은 DB에 적힌 이메일이 아니라 로그인 시스템(Firebase Auth)의 인증된 이메일로 찾는다
+    const acc = await admin.auth().getUserByEmail(email).catch(e => { if (e && e.code === 'auth/user-not-found') return null; throw e; });
+    if (acc && !acc.emailVerified) throw new HttpsError('failed-precondition', '이메일 인증이 확인된 계정만 편집자로 자동 승인할 수 있습니다.');
+    const role = acc ? (await db.ref(`/users/${acc.uid}/role`).once('value')).val() : null;
+    if (role === 'admin' || role === 'editor') return { status: 'already' };
+    if (role === 'pending') {
+      await db.ref(`/users/${acc.uid}/role`).set('editor');
       await log(`이사회 앱 ${u.tier === '사무국' ? '사무국' : '관리자'} 편집자 자동 승인: ${email}`, { entity: 'user' });
       return { status: 'approved' };
     }
@@ -314,3 +315,8 @@ exports.submitLecture = onCall({ region: 'asia-northeast3', timeoutSeconds: 30 }
   console.log('submitLecture', { confId, speakerId: caller.speakerId, key: ref.key });
   return { ok: true, id: ref.key };
 });
+
+// 파일 업로드 (연자 사진 · 제출 첨부)
+const uploads = require('./uploads');
+exports.uploadSpeakerPhoto = uploads.uploadSpeakerPhoto;
+exports.uploadTripFile = uploads.uploadTripFile;
