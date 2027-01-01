@@ -41,7 +41,7 @@
       ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')"
     },
     "adminBoothBenefits": {
-      ".read": true,
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')",
       ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'editor')"
     },
     "adminActivityLog": {
@@ -468,7 +468,7 @@
       ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === $uid && auth.token.email_verified === true && newData.child('email').val() === auth.token.email && data.exists() && newData.child('role').val() === data.child('role').val() && newData.child('canPublish').val() === data.child('canPublish').val()) || (auth.uid === $uid && auth.token.email_verified === true && newData.child('email').val() === auth.token.email && !data.exists() && !newData.child('canPublish').exists() && (newData.child('role').val() === 'pending' || (newData.child('role').val() === 'admin' && auth.token.email === 'demire.ykh@gmail.com' && auth.token.email_verified === true) || ((newData.child('role').val() === 'admin' || newData.child('role').val() === 'editor') && newData.child('role').val() === root.child('preApproved').child(auth.token.email.toLowerCase().replace('.', ',')).child('role').val()))))"
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === $uid && auth.token.email_verified === true && newData.child('email').val() === auth.token.email && data.exists() && newData.child('role').val() === data.child('role').val() && newData.child('canPublish').val() === data.child('canPublish').val()) || (auth.uid === $uid && auth.token.email_verified === true && newData.child('email').val() === auth.token.email && !data.exists() && !newData.child('canPublish').exists() && (newData.child('role').val() === 'pending' || (newData.child('role').val() === 'admin' && auth.token.email === 'demire.ykh@gmail.com' && auth.token.email_verified === true) || ((newData.child('role').val() === 'admin' || newData.child('role').val() === 'editor') && newData.child('role').val() === root.child('preApproved').child(auth.token.email.toLowerCase().replace('.', ',')).child('role').val() && root.child('preApproved').child(auth.token.email.toLowerCase().replace('.', ',')).child('email').val() === auth.token.email))))"
       }
     }
   }
