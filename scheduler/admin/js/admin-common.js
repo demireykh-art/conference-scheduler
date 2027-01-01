@@ -218,12 +218,16 @@ window.storageReady = function () { return !!(window.firebase && firebase.storag
 window.uploadSpeakerPhoto = async function (speakerId, dataUrl) {
     if (!storageReady() || !speakerId) return null;
     if (!/^data:/.test(dataUrl || '')) return null;   // 이미 URL이거나 빈 값이면 업로드 대상 아님
-    const blob = await (await fetch(dataUrl)).blob();
-    const ext = (blob.type && blob.type.indexOf('png') >= 0) ? 'png' : 'jpg';
-    const ref = storage.ref('speakerPhotos/' + speakerId + '.' + ext);
-    // 1년 캐시(불변) — 브라우저·CDN 캐시로 재다운로드 최소화
-    await ref.put(blob, { contentType: blob.type || 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' });
-    return await ref.getDownloadURL();
+    if (!window.auth || !auth.currentUser) return null;
+    // 서버 함수가 편집자 권한·형식·용량을 확인하고 저장한다
+    const r = await fetch(`https://asia-northeast3-${AppConfig.firebase.projectId}.cloudfunctions.net/uploadSpeakerPhoto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() },
+        body: JSON.stringify({ data: { speakerId, file: dataUrl.slice(dataUrl.indexOf(',') + 1) } })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.result) throw new Error((j.error && j.error.message) || '사진 업로드 실패');
+    return j.result.url;
 };
 
 window.uuid = function () {

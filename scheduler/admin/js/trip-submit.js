@@ -1,7 +1,7 @@
 /**
  * trip-submit.js — 해외 연자 전용 입력 앱 (공개, 로그인 불필요)
  * 링크: trip-submit.html?c=<confId>&s=<speakerId>  또는  ?t=<token>
- * 파일(항공권 캡처·CV·강의초록)은 Firebase Storage(tripUploads/<token>/)로 업로드하고 URL만 저장.
+ * 파일(항공권 캡처·CV·강의초록)은 서버 함수 uploadTripFile 로 올리고 URL만 저장.
  * 제출: /tripSubmissions/<pushId> = {
  *   confId, speakerId, nameKo, nameEn, affiliationEn, nationality, email, phone, cvFileUrl,
  *   travel:{status, arriveDate, arriveTime, departDate, departTime, nights, companions, flight, requests, ticketUrl},
@@ -19,9 +19,7 @@
     //  (?t= 토큰 링크는 CONF_ID/SPK_ID 해석 후 init()에서 다시 계산)
     let SUB_ID = (CONF_ID && SPK_ID) ? (CONF_ID + '__' + SPK_ID) : '';
     let DRAFT_KEY = 'asls_tripdraft_' + (SUB_ID || SPK_ID || 'x');   // 같은 기기 재방문 시 지난 입력 복원
-    const MAX_FILE = 10 * 1024 * 1024;   // 10MB (Storage 규칙과 동일)
-    // 업로드 폴더용 1회성 토큰
-    const UPLOAD_TOKEN = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+    const MAX_FILE = 10 * 1024 * 1024;   // 10MB (서버 함수와 동일)
 
     const $ = id => document.getElementById(id);
     function setMsg(t, cls) { const m = $('tpMsg'); if (m) { m.textContent = t || ''; m.className = 'tp-msg' + (cls ? ' ' + cls : ''); } }
@@ -107,20 +105,26 @@
         } else $('tpNights').textContent = '';
     };
 
-    // 파일 1개 → Storage 업로드 → 다운로드 URL. Storage 미설정/빈 파일이면 ''.
-    // 중요: 업로드(put)·URL조회(getDownloadURL)가 실패해도 제출 전체가 막히지 않도록 ''을 돌려준다.
-    //   (Storage 읽기 규칙이 비로그인 연자에게 막혀 getDownloadURL 이 실패하는 경우 등 → 강의 텍스트는 그대로 제출됨)
+    // 파일 1개 → 서버 함수(uploadTripFile)가 형식·용량·개수를 확인하고 저장 → 보기 링크. 빈 파일이면 ''.
+    // 업로드가 실패해도 제출은 계속하고, 빠진 파일은 완료 화면에서 알려준다.
+    let FAILED_FILES = [];
+    function readBase64(file) {
+        return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(r.error); r.readAsDataURL(file); });
+    }
     async function uploadFile(name, file) {
-        if (!file || !window.storage) return '';
+        if (!file) return '';
         if (file.size > MAX_FILE) throw new Error((LANG === 'ko' ? '파일이 너무 큽니다(최대 10MB): ' : 'File too large (max 10MB): ') + file.name);
-        const ext = ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '')) || 'bin';
-        const ref = storage.ref('tripUploads/' + UPLOAD_TOKEN + '/' + name + '.' + ext);
         try {
-            await ref.put(file, { contentType: file.type || 'application/octet-stream', cacheControl: 'public, max-age=31536000' });
-            return await ref.getDownloadURL();
+            const r = await fetch(`https://asia-northeast3-${AppConfig.firebase.projectId}.cloudfunctions.net/uploadTripFile`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ data: { confId: CONF_ID, speakerId: SPK_ID, kind: name, file: await readBase64(file) } })
+            });
+            const j = await r.json();
+            if (!r.ok || !j.result) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status);
+            return j.result.url;
         } catch (e) {
-            // 업로드 자체는 됐는데 URL 조회만 막힌 경우가 많음 — 제출은 계속 진행(파일은 Storage에 남아 관리자가 확인 가능)
-            console.warn('[trip-submit] file upload/url failed, continuing without url:', name, e && (e.message || e));
+            console.warn('[trip-submit] file upload failed, continuing without file:', name, e && (e.message || e));
+            FAILED_FILES.push(file.name);
             return '';
         }
     }
@@ -235,6 +239,7 @@
         $('tpSubmitBtn').disabled = true;
         setMsg(LANG === 'ko' ? '업로드·제출 중… (파일이 크면 잠시 걸립니다)' : 'Uploading & submitting…');
         try {
+            FAILED_FILES = [];
             // 파일 업로드 — 해외 연자만(국내는 여행·서류 숨김)
             const ticketUrl = overseas ? await uploadFile('ticket', pickFile('#tpTicket')) : '';
             const cvFileUrl = overseas ? await uploadFile('cv', pickFile('#tpCv')) : '';
@@ -279,7 +284,8 @@
             saveDraft({ mode, note: entry.note, travel: overseas ? { status, arriveDate: travel.arriveDate, arriveTime: travel.arriveTime, departDate: travel.departDate, departTime: travel.departTime, nights: travel.nights, companions: travel.companions, companionInfo: travel.companionInfo, flight: travel.flight, requests: travel.requests } : { status: 'domestic' }, lectures: lectures.map(l => ({ title: l.title, type: l.type, sponsor: l.sponsor, lang: l.lang, duration: l.duration, note: l.note })) });
             $('tpCard').innerHTML = '<div class="tp-done"><div class="ico">✅</div>'
                 + '<h2 style="margin:10px 0 6px">' + (LANG === 'ko' ? '제출이 완료되었습니다.' : 'Submitted. Thank you!') + '</h2>'
-                + '<div style="color:var(--text-dim)">' + (LANG === 'ko' ? '학회에서 확인 후 반영됩니다. 이 링크를 다시 열면 입력한 내용을 수정해 다시 제출할 수 있습니다(마감 전까지).' : 'The committee will review it. Reopen this link anytime to edit and resubmit (until editing is closed).') + '</div></div>';
+                + '<div style="color:var(--text-dim)">' + (LANG === 'ko' ? '학회에서 확인 후 반영됩니다. 이 링크를 다시 열면 입력한 내용을 수정해 다시 제출할 수 있습니다(마감 전까지).' : 'The committee will review it. Reopen this link anytime to edit and resubmit (until editing is closed).') + '</div>'
+                + (FAILED_FILES.length ? '<div class="tp-err" style="margin-top:12px;overflow-wrap:anywhere">' + (LANG === 'ko' ? '첨부하지 못한 파일이 있습니다. 사무국에 이메일로 보내 주세요: ' : 'These files could not be attached. Please email them to the secretariat: ') + esc(FAILED_FILES.join(', ')) + '</div>' : '') + '</div>';
         } catch (e) {
             $('tpSubmitBtn').disabled = false;
             const msg = (e && (e.message || e) || '') + '';
