@@ -2,15 +2,14 @@ rules_version = '2';
 // 배포: firebase deploy --only storage (GitHub Actions 는 DB 규칙·연자 함수만 배포하므로 수동)
 service firebase.storage {
   match /b/{bucket}/o {
+    // 연자 사진: 공개 보기만. 올리기·교체는 서버 함수 uploadSpeakerPhoto 가 편집자 권한을 확인하고 저장한다.
     match /speakerPhotos/{file} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow get: if true;
+      allow list, write: if false;
     }
+    // 제출 첨부: 직접 읽기·쓰기 없음. 올리기는 서버 함수 uploadTripFile, 보기는 제출함에 저장된 링크(토큰 포함)로만.
     match /tripUploads/{sid}/{file} {
-      allow read: if true;                           // getDownloadURL 허용(비로그인 연자 업로드용)
-      allow write: if request.resource.size < 10 * 1024 * 1024
-        && (request.resource.contentType.matches('image/.*')
-            || request.resource.contentType == 'application/pdf');
+      allow read, write: if false;
     }
     // 수정 요청함 캡처: 로그인 필수, 본인 폴더에만 업로드·삭제, 덮어쓰기·목록 조회 불가.
     // Storage 규칙은 Realtime Database 의 role 을 읽을 수 없다 → 이미지 경로는 관리자·편집자만 읽는 /changeRequests 에만 있다.
