@@ -30,11 +30,11 @@ PTN_ROOT.on('value', snap => {
 
 // 부스 혜택 표는 행사별(/adminConferences/<id>/boothBenefits) — 아래 subscribePlacedConf에서 반영.
 // 행사에 표가 없을 때를 위한 전역 템플릿 1회 로드.
-database.ref('/adminBoothBenefits').once('value').then(s => {
+onBoothTemplate(s => {
     const v = s.val();
     if (v && Array.isArray(v.columns) && Array.isArray(v.grades)) BOOTH_TEMPLATE = v;
     applyBooth(); populateGradeSelect(); populateGradeFilter(); renderPartners();
-}).catch(() => { populateGradeSelect(); populateGradeFilter(); renderPartners(); });
+}, () => { populateGradeSelect(); populateGradeFilter(); renderPartners(); });
 
 // 현재 선택 행사의 부스 표 → BOOTH 반영 (없으면 템플릿 → 기본값)
 // 등급(grades)이 비어 있으면 등급 드롭다운이 텅 비게 되므로, 비어 있으면 다음 소스로 폴백한다.

@@ -24,11 +24,11 @@ document.addEventListener('masters-change', () => renderGrade());
 document.addEventListener('admin-auth-change', () => renderGrade());
 
 // 부스 전역 템플릿(행사에 표 없을 때 fallback)
-database.ref('/adminBoothBenefits').once('value').then(s => {
+onBoothTemplate(s => {
     const v = s.val();
     if (v && Array.isArray(v.columns) && Array.isArray(v.grades)) GL_BOOTH_TEMPLATE = v;
     applyGlBooth(null); renderGrade();
-}).catch(() => { });
+}, () => { });
 
 function applyGlBooth(conf) {
     const cb = conf && conf.boothBenefits;

@@ -98,11 +98,11 @@ function setTypes(arr) {
     if (sel) sel.value = first;
 }
 // 전역 템플릿 열 로드(fallback) + 초기 렌더
-database.ref('/adminBoothBenefits').once('value').then(s => {
+onBoothTemplate(s => {
     const v = s.val();
     if (v && Array.isArray(v.columns)) BOOTH_TEMPLATE_COLS = v.columns;
     renderTypeChecks();
-}).catch(() => renderTypeChecks());
+}, () => renderTypeChecks());
 renderTypeChecks();
 
 // 행사 목록 로드 → 셀렉트 (1회 로드; 풀은 별도 구독)

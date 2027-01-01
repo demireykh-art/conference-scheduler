@@ -100,6 +100,22 @@ function registerOrCheckUser(user) {
     }).catch(() => {/* 규칙상 읽기 불가 시 무시 */ });
 }
 
+/* ---------- 부스 혜택 전역 템플릿 (관리자·편집자만 읽음) ----------
+ * 로그인 전에 열린 화면은 기본값으로 그리고, 승인된 계정으로 로그인하면 다시 읽는다. */
+window.onBoothTemplate = function (ok, fail) {
+    const read = () => database.ref('/adminBoothBenefits').once('value').then(ok);
+    read().catch(() => {
+        if (fail) fail();
+        const again = () => {
+            if (AdminAuth.role !== 'admin' && AdminAuth.role !== 'editor') return;
+            document.removeEventListener('admin-auth-change', again);
+            read().catch(() => { });
+        };
+        document.addEventListener('admin-auth-change', again);
+        again();
+    });
+};
+
 /* ---------- 로그인 게이트 ---------- */
 window.openLoginGate = function () {
     let gate = document.getElementById('loginGate');

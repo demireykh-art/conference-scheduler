@@ -24,10 +24,10 @@ document.getElementById('sidebarMount').innerHTML = renderSidebar('booth');
 renderTable();   // 기본 표 먼저 표시
 
 // 전역 템플릿 1회 로드 (신규 행사 시드용)
-database.ref('/adminBoothBenefits').once('value').then(s => {
+onBoothTemplate(s => {
     const v = s.val();
     if (v && Array.isArray(v.columns) && Array.isArray(v.grades)) GLOBAL_TEMPLATE = v;
-}).catch(() => { });
+}, () => { });
 
 // 행사 목록 → 셀렉트 (제목·정렬값만 가볍게 조회. shallow 실패 시 전체 로드 폴백)
 (function loadBoothConfs() {
