@@ -73,16 +73,27 @@ setInterval(() => { if (!document.hidden && tiSub) refreshInboxData(true); }, 20
 function fmtTs(ts) { if (!ts) return '-'; const d = new Date(ts), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 const lecsOf = s => { const l = s && s.lectures; return Array.isArray(l) ? l.filter(Boolean) : (l && typeof l === 'object' ? Object.values(l).filter(Boolean) : []); };
 const isBoard = s => !!s && (s.source === 'board' || (s.travel && s.travel.status === 'domestic') || /^\[ASLS 이사회 앱\]/.test(s.note || ''));
+// 제출값은 비로그인 연자가 보낸 외부 입력 → 화면에 넣기 전에 숫자·날짜·시간·링크 형식을 확인한다(형식이 다르면 표시하지 않음)
+const numOf = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+const dateOf = v => /^\d{4,6}-\d{2}-\d{2}$/.test(v) ? String(v) : '';
+const timeOf = v => /^\d{2}:\d{2}(:\d{2})?$/.test(v) ? String(v) : '';
+function httpsUrl(v) { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u.href : ''; } catch (e) { return ''; } }
+function fileLink(url, label) {
+    if (!url) return '';
+    const u = httpsUrl(url);
+    return u ? `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${label}</a>` : `<span class="dim">${label} (잘못된 링크)</span>`;
+}
 function travelLine(t, s) {
     if (s && s.source === 'link') return '🏠 <b>국내 연자</b> · 연자 개인 링크로 제출 (여행 일정 없음)';
     if (isBoard(s)) return '🏠 <b>국내 연자</b> · ASLS 이사회 앱에서 제출 (여행 일정 없음)';
     if (!t) return '-';
-    if (t.status !== 'confirmed') return '✈️ <b>미정</b>' + (t.nights ? ` · ${t.nights}박 예정` : '') + (t.companions ? ` · 동반 ${t.companions}` : '');
+    const nights = numOf(t.nights), companions = numOf(t.companions), arrive = dateOf(t.arriveDate), depart = dateOf(t.departDate);
+    if (t.status !== 'confirmed') return '✈️ <b>미정</b>' + (nights ? ` · ${nights}박 예정` : '') + (companions ? ` · 동반 ${companions}` : '');
     const seg = [];
-    if (t.arriveDate) seg.push(`도착 ${t.arriveDate}${t.arriveTime ? ' ' + t.arriveTime : ''}`);
-    if (t.departDate) seg.push(`출발 ${t.departDate}${t.departTime ? ' ' + t.departTime : ''}`);
-    if (t.nights) seg.push(`<b>${t.nights}박</b>`);
-    if (t.companions) seg.push(`동반 ${t.companions}`);
+    if (arrive) seg.push(`도착 ${arrive} ${timeOf(t.arriveTime)}`.trim());
+    if (depart) seg.push(`출발 ${depart} ${timeOf(t.departTime)}`.trim());
+    if (nights) seg.push(`<b>${nights}박</b>`);
+    if (companions) seg.push(`동반 ${companions}`);
     if (t.flight) seg.push(escapeHtml(t.flight));
     return '✈️ ' + (seg.join(' · ') || '확정');
 }
@@ -93,7 +104,7 @@ function render() {
     const done = SUBS.filter(s => s.status === 'approved' || s.status === 'rejected');
     let html = `<div class="ss-summary" style="margin-bottom:10px">검토 대기 <b>${pending.length}</b>건 · 처리됨 ${done.length}건</div>`;
     if (!pending.length) html += `<div class="card empty-state">검토할 제출이 없습니다.</div>`;
-    const safeCard = s => { try { return card(s); } catch (e) { console.error('trip-inbox card', s && s.id, e); return `<div class="card ti-card"><b>${escapeHtml((s && (s.nameKo || s.nameEn)) || s.id)}</b> — 표시 오류(${escapeHtml(e.message)}) <button class="btn btn-sm btn-danger-ghost" onclick="rejectTrip('${s.id}')">반려</button></div>`; } };
+    const safeCard = s => { try { return card(s); } catch (e) { console.error('trip-inbox card', s && s.id, e); return `<div class="card ti-card"><b>${escapeHtml((s && (s.nameKo || s.nameEn)) || s.id)}</b> — 표시 오류(${escapeHtml(e.message)}) <button class="btn btn-sm btn-danger-ghost" data-act="rejectTrip" data-id="${escapeHtml(s.id)}">반려</button></div>`; } };
     html += pending.map(safeCard).join('');
     if (done.length) html += `<details style="margin-top:16px"><summary style="cursor:pointer;color:var(--text-dim)">처리된 제출 ${done.length}건 보기</summary>${done.slice(0, 60).map(safeCard).join('')}</details>`;
     host.innerHTML = html;
@@ -108,25 +119,25 @@ function card(s) {
         const bits = [];
         if (l.type && l.title) bits.push('종류: ' + escapeHtml(l.type));
         if (l.sponsor) bits.push('스폰서: ' + escapeHtml(l.sponsor));
-        if (l.duration) bits.push(l.duration + '분');
+        if (numOf(l.duration)) bits.push(numOf(l.duration) + '분');
         if (l.lang) bits.push(escapeHtml(l.lang));
-        const abs = l.abstractUrl ? ` <a href="${escapeHtml(l.abstractUrl)}" target="_blank" rel="noopener">📎 초록</a>` : '';
+        const abs = l.abstractUrl ? ' ' + fileLink(l.abstractUrl, '📎 초록') : '';
         return `<li>🎤 <b>${t}</b>${bits.length ? ' · ' + bits.join(' · ') : ''}${l.note ? ` <span class="dim">(${escapeHtml(l.note)})</span>` : ''}${abs}</li>`;
     };
     const lecs = lecsOf(s).length
         ? `<ul class="ti-lecs">${lecsOf(s).map(lecLine).join('')}</ul>`
         : '<div class="dim" style="margin:6px 0">강의 없음</div>';
     const docs = [];
-    if (s.travel && s.travel.ticketUrl) docs.push(`<a href="${escapeHtml(s.travel.ticketUrl)}" target="_blank" rel="noopener">✈️ 항공권</a>`);
-    if (s.cvFileUrl) docs.push(`<a href="${escapeHtml(s.cvFileUrl)}" target="_blank" rel="noopener">📄 CV</a>`);
+    if (s.travel && s.travel.ticketUrl) docs.push(fileLink(s.travel.ticketUrl, '✈️ 항공권'));
+    if (s.cvFileUrl) docs.push(fileLink(s.cvFileUrl, '📄 CV'));
     const docsLine = docs.length ? `<div class="ti-docs" style="font-size:0.84rem;margin-top:4px">첨부: ${docs.join(' · ')}</div>` : '';
     const badge = s.status === 'approved' ? '<span class="badge badge-ongoing">반영됨</span>' : (s.status === 'rejected' ? '<span class="badge badge-ended">반려</span>' : '');
     const actions = (s.status === 'approved' || s.status === 'rejected')
-        ? `<div class="ti-actions"><button class="btn btn-sm" title="이 제출을 다시 '검토 대기'로 되돌려 재검토/재승인할 수 있게 합니다" onclick="reopenTrip('${s.id}')">↩ 검토 대기로</button>
-           <button class="btn btn-sm btn-danger-ghost" title="제출 기록만 지웁니다 (강의 관리에 들어간 강의는 그대로 — 강의는 강의 관리에서 삭제)" onclick="deleteTripSub('${s.id}')">🗑 기록 삭제</button></div>`
-        : `<div class="ti-actions"><button class="btn btn-sm btn-success" onclick="approveTrip('${s.id}')">✔ 승인·반영</button>
-           <button class="btn btn-sm btn-danger-ghost" onclick="rejectTrip('${s.id}')">반려</button>
-           <button class="btn btn-sm btn-danger-ghost" title="이 제출 기록을 바로 삭제 (오래된·중복 제출 정리용)" onclick="deleteTripSub('${s.id}')">🗑 삭제</button></div>`;
+        ? `<div class="ti-actions"><button class="btn btn-sm" title="이 제출을 다시 '검토 대기'로 되돌려 재검토/재승인할 수 있게 합니다" data-act="reopenTrip" data-id="${escapeHtml(s.id)}">↩ 검토 대기로</button>
+           <button class="btn btn-sm btn-danger-ghost" title="제출 기록만 지웁니다 (강의 관리에 들어간 강의는 그대로 — 강의는 강의 관리에서 삭제)" data-act="deleteTripSub" data-id="${escapeHtml(s.id)}">🗑 기록 삭제</button></div>`
+        : `<div class="ti-actions"><button class="btn btn-sm btn-success" data-act="approveTrip" data-id="${escapeHtml(s.id)}">✔ 승인·반영</button>
+           <button class="btn btn-sm btn-danger-ghost" data-act="rejectTrip" data-id="${escapeHtml(s.id)}">반려</button>
+           <button class="btn btn-sm btn-danger-ghost" title="이 제출 기록을 바로 삭제 (오래된·중복 제출 정리용)" data-act="deleteTripSub" data-id="${escapeHtml(s.id)}">🗑 삭제</button></div>`;
     return `<div class="card ti-card">
         <div class="ti-head"><div><b style="font-size:1rem">${name}</b> ${badge}<div class="dim" style="font-size:0.82rem">${aff}${contact ? ' · ' + contact : ''}</div></div>
             <div class="dim" style="font-size:0.78rem;text-align:right">${escapeHtml(CONF_TITLES[s.confId] || s.confId || '')}<br>${fmtTs(s.submittedAt)} · ${s.lang === 'ko' ? '국문' : 'EN'}</div></div>
@@ -292,5 +303,12 @@ window.approveTrip = async function (id) {
         else Toast.success(`승인·반영 완료. ${madeTxt} · 연자 연결 완료.`);
     } catch (e) { Toast.error('반영 실패: ' + (e.message || e)); }
 };
+
+// 카드 버튼: 제출 ID 를 코드 문자열에 넣지 않고 data-id 로만 전달 (목록 전체에 클릭 1개 위임)
+const TI_ACTIONS = { approveTrip, rejectTrip, reopenTrip, deleteTripSub };
+document.getElementById('tiList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (b && Object.hasOwn(TI_ACTIONS, b.dataset.act)) TI_ACTIONS[b.dataset.act](b.dataset.id);
+});
 
 AdminAuth.onReady(gate);

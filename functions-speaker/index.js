@@ -37,7 +37,7 @@ async function boardUser(idTokenRaw) {
   if (!r.ok) throw new HttpsError('permission-denied', '이사회 앱 회원 정보를 읽지 못했습니다.');
   const f = (await r.json()).fields || {};
   const sv = k => (f[k] && f[k].stringValue) || '';
-  return { uid: dec.uid, email: dec.email || '', name: sv('name') || dec.name || '', clinic: sv('clinic'), status: sv('status'), role: sv('role'), tier: sv('tier'), speakerId: sv('speakerId') };
+  return { uid: dec.uid, email: dec.email || '', emailVerified: dec.email_verified === true, name: sv('name') || dec.name || '', clinic: sv('clinic'), status: sv('status'), role: sv('role'), tier: sv('tier'), speakerId: sv('speakerId') };
 }
 
 // 호출자 → { speakerId, who, via, confId? }
@@ -160,6 +160,7 @@ exports.boardReview = onCall({ region: 'asia-northeast3', timeoutSeconds: 60 }, 
   if (d.action === 'grantEditor') {
     const email = String(u.email || '').trim().toLowerCase();
     if (!email) throw new HttpsError('failed-precondition', '이사회 앱 계정 이메일이 없습니다.');
+    if (!u.emailVerified) throw new HttpsError('failed-precondition', '이메일 인증이 확인된 계정만 편집자로 자동 승인할 수 있습니다.');
     const us = (await db.ref('/users').orderByChild('email').equalTo(email).once('value')).val() || {};
     const found = Object.entries(us);
     if (found.some(([, v]) => v && (v.role === 'admin' || v.role === 'editor'))) return { status: 'already' };

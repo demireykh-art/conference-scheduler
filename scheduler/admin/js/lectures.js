@@ -145,10 +145,16 @@ function renderSubHint() {
     if (!here && !others.length) { el.style.display = 'none'; return; }
     const title = id => escapeHtml((CONFS.find(c => c.id === id) || {}).title || '다른 행사');
     el.innerHTML = (here ? `📨 이 행사에 <b>승인 대기 강의 제출 ${here}건</b>이 있습니다. 제출함에서 승인하면 아래 목록에 들어옵니다. ` : '')
-        + (others.length ? `<span class="dim">${here ? '· ' : '📨 '}다른 행사 대기: ${others.map(([c, n]) => `<a href="#" onclick="document.getElementById('confSelect').value='${c}';onConfChange();return false">${title(c)} ${n}건</a>`).join(', ')}</span> ` : '')
+        + (others.length ? `<span class="dim">${here ? '· ' : '📨 '}다른 행사 대기: ${others.map(([c, n]) => `<a href="#" data-goto-conf="${escapeHtml(c)}">${title(c)} ${n}건</a>`).join(', ')}</span> ` : '')
         + `<a class="btn btn-sm" href="trip-inbox.html" style="margin-left:6px">제출함 열기</a>`;
     el.style.display = '';
 }
+document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('#subHint [data-goto-conf]'); if (!a) return;
+    e.preventDefault();
+    if (!CONFS.some(c => c.id === a.dataset.gotoConf)) return;   // 목록에 있는 행사로만 이동
+    document.getElementById('confSelect').value = a.dataset.gotoConf; onConfChange();
+});
 AdminAuth.onReady(() => {
     if (!AdminAuth.user) return;
     database.ref('/tripSubmissions').on('value', snap => {

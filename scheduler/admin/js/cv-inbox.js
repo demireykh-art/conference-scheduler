@@ -32,7 +32,7 @@ function gate() {
     if (!subRef) {
         subRef = database.ref('/cvSubmissions');
         subRef.on('value', snap => {
-            SUBS = Object.entries(snap.val() || {}).map(([id, v]) => ({ id, ...v }))
+            SUBS = Object.entries(snap.val() || {}).map(([id, v]) => ({ ...v, id }))
                 .sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
             render();
         }, err => { notice.textContent = '불러올 수 없습니다: ' + err.message; notice.style.display = ''; area.style.display = 'none'; });
@@ -48,6 +48,9 @@ function fmt(ts) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// 제출 사진은 제출 페이지가 만든 이미지 데이터 또는 https 주소만 표시
+const photoSrcOk = v => /^(data:image\/(jpeg|png|webp|gif);base64,|https:\/\/)/.test(v || '');
+
 function render() {
     const list = document.getElementById('cvList');
     if (!list) return;
@@ -57,7 +60,7 @@ function render() {
     list.innerHTML = pending.map(s => {
         const cur = Masters.speaker(s.speakerId) || {};
         const conf = CONF_TITLES[s.confId] || '(행사)';
-        const photo = s.photo ? `<img src="${escapeHtml(s.photo)}" class="cvi-photo" alt="">` : `<div class="cvi-photo cvi-noimg">사진없음</div>`;
+        const photo = photoSrcOk(s.photo) ? `<img src="${escapeHtml(s.photo)}" class="cvi-photo" alt="">` : `<div class="cvi-photo cvi-noimg">사진없음</div>`;
         const nameNew = escapeHtml(s.nameKo || s.nameEn || '');
         const nameCur = escapeHtml(cur.nameKo || cur.nameEn || '(마스터에 없음)');
         return `<div class="cvi-card">
@@ -70,8 +73,8 @@ function render() {
                 ${s.cv ? `<div class="cvi-cv">${escapeHtml(s.cv)}</div>` : ''}
                 <div class="cvi-line cvi-target">→ 반영 대상 연자: <b>${nameCur}</b></div>
                 <div class="cvi-acts">
-                    <button class="btn btn-sm btn-success" onclick="approveSub('${s.id}')">✔ 승인·반영</button>
-                    <button class="btn btn-sm btn-danger-ghost" onclick="rejectSub('${s.id}')">반려·삭제</button>
+                    <button class="btn btn-sm btn-success" data-act="approveSub" data-id="${escapeHtml(s.id)}">✔ 승인·반영</button>
+                    <button class="btn btn-sm btn-danger-ghost" data-act="rejectSub" data-id="${escapeHtml(s.id)}">반려·삭제</button>
                 </div>
             </div>
         </div>`;
@@ -120,3 +123,10 @@ window.rejectSub = async function (id) {
         .then(() => Toast.success('삭제되었습니다.'))
         .catch(e => Toast.error('삭제 실패: ' + e.message));
 };
+
+// 카드 버튼: 제출 ID 는 data-id 로만 전달 (목록 전체에 클릭 1개 위임)
+const CV_ACTIONS = { approveSub, rejectSub };
+document.getElementById('cvList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (b && Object.hasOwn(CV_ACTIONS, b.dataset.act)) CV_ACTIONS[b.dataset.act](b.dataset.id);
+});
