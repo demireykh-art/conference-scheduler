@@ -1601,6 +1601,9 @@ tr.lec-dup-row > td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
     .toolbar-row #spkSearch { width: 100% !important; flex: 1 1 100%; }
     .toolbar-row select { flex: 1 1 auto; }
 }
+/* 행사별 참여사 도구 버튼: 높이 통일 + 모바일 터치 크기 */
+.toolbar-row .ptn-xlsx-btn { align-self: stretch; }
+@media (max-width: 640px) { .toolbar-row:has(#ptnSearch) > div:last-child .btn { min-height: 42px; justify-content: center; } }
 
 /* ASLS 관계자 구분 체크박스 줄 — 좁은 화면에서 겹치지 않게 줄바꿈 */
 .role-check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 4px 0; }

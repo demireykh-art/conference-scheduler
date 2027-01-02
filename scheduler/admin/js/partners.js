@@ -17,12 +17,15 @@ let PRE_PARTNERS = new Set();  // 선택한 행사에 '신청전(참가 망설�
 let CONF_PARTNER_MAP = {};     // { partnerId: { order, grade } } — 행사별 등급
 let CONF_CONTACTS = {};        // { partnerId: [{name,phone,email}] } — 행사별 담당자
 let LAST_PLACED_CONF = null;
+let PARTNERS_LOADED = false;     // 파트너사 목록을 받았는가
+let PLACED_LOADED_ID = '';       // 화면 데이터가 실제로 반영된 행사 id (전환 직후엔 선택값과 다르다)
 document.addEventListener('contacts-change', () => { if (!LAST_PLACED_CONF) return; CONF_CONTACTS = Contacts.partnerOf(PLACED_CONF_ID, LAST_PLACED_CONF); renderPartners(); });
 let PTN_SORT = 'nameAsc';
 
 document.getElementById('sidebarMount').innerHTML = renderSidebar('partners');
 
 PTN_ROOT.on('value', snap => {
+    PARTNERS_LOADED = true;
     PARTNERS = toOrderedArray(snap.val())
         .sort((a, b) => (a.nameKo || '').localeCompare(b.nameKo || '', 'ko'));
     renderPartners();
@@ -96,11 +99,13 @@ function subscribePlacedConf() {
     if (placedRef) { placedRef.off(); placedRef = null; }
     PLACED = {};
     PLACED_CONF_NAME = '';
+    PLACED_LOADED_ID = '';
     if (!PLACED_CONF_ID) { renderPartners(); return; }
     placedRef = database.ref('/adminConferences/' + PLACED_CONF_ID);
     placedRef.on('value', snap => {
         const conf = snap.val() || {};
         PLACED_CONF_NAME = conf.title || '';
+        PLACED_LOADED_ID = PLACED_CONF_ID;
         CONF_PARTNER_MAP = conf.confPartners || {};
         CONF_PARTNERS = new Set(Object.keys(CONF_PARTNER_MAP));
         PRE_PARTNERS = new Set(Object.keys(conf.prePartners || {}));
@@ -178,24 +183,28 @@ function paidOf(p) {
     return (cp && cp.paidLectures && typeof cp.paidLectures === 'object') ? cp.paidLectures : {};
 }
 
-// 파트너 등급 → 혜택(숫자) + 추가 유료강의 신청 태그: "정규강의(일) 미배치 X · 배치 Y"
-function benefitTags(p) {
+// 파트너 등급 → 혜택(숫자) + 추가 유료강의 신청: [{ col, paid, un(미배치), done(배치) }] — 화면·엑셀 공용
+function benefitItems(p) {
     const grade = confGradeOf(p);
     const cells = (grade && BOOTH.cells[grade]) || {};
     const placed = PLACED[p.id] || {};
     const paid = paidOf(p);
     const cols = [];
     BOOTH.columns.forEach(col => { if (numericBenefit(cells[col]) > 0 || (parseInt(paid[col], 10) || 0) > 0) cols.push(col); });
-    const tags = cols.map(col => {
+    return cols.map(col => {
         const paidN = parseInt(paid[col], 10) || 0;
         const entitled = numericBenefit(cells[col]) + paidN;
-        if (entitled <= 0) return '';
+        if (entitled <= 0) return null;
         const done = placed[col] || 0;
-        const un = Math.max(0, entitled - done);
-        const paidMark = paidN > 0 ? ` <span class="paid-mark">유료 ${paidN}</span>` : '';
-        return `<span class="benefit-tag">${escapeHtml(col)}${paidMark} <span class="un">미배치 ${un}</span>${done ? ` · <b>배치 ${done}</b>` : ''}</span>`;
+        return { col, paid: Math.max(0, paidN), un: Math.max(0, entitled - done), done };
     }).filter(Boolean);
-    return tags.join('');
+}
+// 태그: "정규강의(일) 미배치 X · 배치 Y"
+function benefitTags(p) {
+    return benefitItems(p).map(({ col, paid, un, done }) => {
+        const paidMark = paid > 0 ? ` <span class="paid-mark">유료 ${paid}</span>` : '';
+        return `<span class="benefit-tag">${escapeHtml(col)}${paidMark} <span class="un">미배치 ${un}</span>${done ? ` · <b>배치 ${done}</b>` : ''}</span>`;
+    }).join('');
 }
 
 document.getElementById('ptnSearch').addEventListener('input', e => {
@@ -379,18 +388,11 @@ window.addEventListener('message', function (e) {
     }
 });
 
-function renderPartners() {
-    document.getElementById('ptnCount').textContent = PARTNERS.length;
-    const partCountEl = document.getElementById('ptnPartCount');
-    if (partCountEl) partCountEl.textContent = CONF_PARTNERS.size;
-    const preCountEl = document.getElementById('ptnPreCount');
-    if (preCountEl) preCountEl.textContent = PRE_PARTNERS.size;
-
+// 현재 검색·필터·정렬이 적용된 목록 — 화면과 엑셀 다운로드가 같은 목록을 쓴다
+function filteredPartners() {
     const q = PTN_SEARCH;
     const statusSel = document.getElementById('ptnStatusFilter');
     const statusMode = statusSel ? statusSel.value : '';
-    const hasConf = !!PLACED_CONF_ID;
-
     let list = q
         ? PARTNERS.filter(p => [p.nameKo, p.nameEn].some(v => (v || '').toLowerCase().includes(q))
             || partnerProducts(p).some(pr => [pr.nameKo, pr.nameEn].some(v => (v || '').toLowerCase().includes(q))))
@@ -412,7 +414,18 @@ function renderPartners() {
         if (gradeMode === '__none__') list = list.filter(p => CONF_PARTNERS.has(p.id) && !confGradeOf(p));
         else if (gradeMode) list = list.filter(p => CONF_PARTNERS.has(p.id) && confGradeOf(p) === gradeMode);
     }
-    list = sortList(list, PTN_SORT, 'nameKo');
+    return sortList(list, PTN_SORT, 'nameKo');
+}
+
+function renderPartners() {
+    document.getElementById('ptnCount').textContent = PARTNERS.length;
+    const partCountEl = document.getElementById('ptnPartCount');
+    if (partCountEl) partCountEl.textContent = CONF_PARTNERS.size;
+    const preCountEl = document.getElementById('ptnPreCount');
+    if (preCountEl) preCountEl.textContent = PRE_PARTNERS.size;
+
+    const hasConf = !!PLACED_CONF_ID;
+    const list = filteredPartners();
 
     const body = document.getElementById('ptnBody');
     if (!list.length) {
@@ -676,6 +689,46 @@ window.downloadPartnerTemplate = function () {
     ws['!cols'] = [{ wch: 16 }, { wch: 22 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 8 }, { wch: 12 }, { wch: 28 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '참여사');
     XLSX.writeFile(wb, '참여사_가져오기_양식.xlsx');
+};
+
+/* ---------- 현재 행사·필터의 참여사 목록 → 엑셀 ----------
+ * 화면에 있는 값만 담는다(담당자 연락처는 담당자 모달에서 보이는 이름·전화·이메일).
+ * 연락처·파트너사는 DB 규칙이 관리자·편집자에게만 내려주며, 여기서 새로 조회하는 데이터는 없다. */
+function partnerExportRecord(p) {
+    const cp = CONF_PARTNER_MAP[p.id] || {};
+    const joined = CONF_PARTNERS.has(p.id);
+    const noLecture = joined && !!cp.noLecture;
+    return {
+        status: joined ? 'joined' : PRE_PARTNERS.has(p.id) ? 'pre' : 'none',
+        booth: joined ? cp.booth : '',
+        nameKo: p.nameKo, nameEn: p.nameEn,
+        products: partnerProducts(p).map(pr => pr.nameKo || pr.nameEn || ''),
+        grade: joined ? confGradeOf(p) : '',
+        contacts: contactsOf(p.id),
+        noLecture,
+        benefits: joined && !noLecture ? benefitItems(p) : []
+    };
+}
+
+window.exportPartnersExcel = function () {
+    if (!AdminAuth.requireEdit()) return;
+    if (AdminAuth.role !== 'admin' && AdminAuth.role !== 'editor') { Toast.warning('관리자·편집자만 내려받을 수 있습니다.'); return; }
+    if (typeof XLSX === 'undefined') { Toast.error('엑셀 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.'); return; }
+    if (!PLACED_CONF_ID) { Toast.warning('먼저 행사를 선택하세요.'); return; }
+    // 덜 받은 상태로 내보내면 담당자·등급이 빠진 파일이 되므로 막는다
+    if (!PARTNERS_LOADED || PLACED_LOADED_ID !== PLACED_CONF_ID || !Contacts.partnerReady) {
+        Toast.info('참여사 정보를 불러오는 중입니다. 잠시 후 다시 시도하세요.'); return;
+    }
+    try {
+        const list = filteredPartners();
+        const bytes = PartnersExport.build(XLSX, list.map(partnerExportRecord));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const a = document.createElement('a');
+        a.href = url; a.download = PartnersExport.fileName(PLACED_CONF_NAME);
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        Toast.success(list.length ? `엑셀 ${list.length}개사 다운로드` : '조건에 맞는 참여사가 없어 머리글만 있는 파일을 내려받았습니다.');
+    } catch (e) { Toast.error('엑셀 만들기 실패: ' + (e.message || e)); }
 };
 
 function ptnNorm(s) { return String(s == null ? '' : s).replace(/\s/g, '').toLowerCase(); }

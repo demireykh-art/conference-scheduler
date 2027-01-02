@@ -199,17 +199,17 @@ auth.onAuthStateChanged(user => {
  * 규칙이 아직 없으면(읽기 거부) ready=false → 예전 위치(공개 레코드)에 그대로 저장해 기능이 끊기지 않게 한다.
  */
 window.Contacts = {
-    ready: false, spk: {}, partner: {}, _on: false,
+    ready: false, partnerReady: false, spk: {}, partner: {}, _on: false,
     watch() {
         const ok = !!(AdminAuth.user && (AdminAuth.role === 'admin' || AdminAuth.role === 'editor'));
         if (ok && !this._on) {
             this._on = true;
             database.ref('/adminSpeakerContacts').on('value', s => { this.spk = s.val() || {}; this.ready = true; this._emit(); },
                 () => { this.ready = false; this._on = false; this._emit(); });
-            database.ref('/adminPartnerContacts').on('value', s => { this.partner = s.val() || {}; this._emit(); }, () => { });
+            database.ref('/adminPartnerContacts').on('value', s => { this.partner = s.val() || {}; this.partnerReady = true; this._emit(); }, () => { this.partnerReady = false; });
         } else if (!ok && this._on) {
             database.ref('/adminSpeakerContacts').off(); database.ref('/adminPartnerContacts').off();
-            this._on = false; this.ready = false; this.spk = {}; this.partner = {}; this._emit();
+            this._on = false; this.ready = false; this.partnerReady = false; this.spk = {}; this.partner = {}; this._emit();
         }
     },
     _emit() { document.dispatchEvent(new CustomEvent('contacts-change')); },
