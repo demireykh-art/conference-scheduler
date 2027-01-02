@@ -33,4 +33,15 @@ async function consume(tx, uid, now = Date.now()) {
   }
   return { remaining: C.USER_HOURLY_LIMIT - u.value.n };
 }
-module.exports = { consume, LimitError };
+
+// AI 를 한 번 부를 수 있으면 true. 월 상한을 다 썼거나 기록에 실패하면 false(키워드 검색으로 답한다)
+async function takeAi(tx, now = Date.now()) {
+  const month = new Date(now + KST).toISOString().slice(0, 7);
+  try {
+    return (await tx(`${C.USAGE_PATH}/monthlyAi`, v => {
+      if (!v || v.month !== month) return { month, n: 1 };
+      return v.n >= C.MONTHLY_AI_LIMIT ? undefined : { month, n: v.n + 1 };
+    })).committed;
+  } catch (e) { console.warn('help ai budget:', e.name); return false; }
+}
+module.exports = { consume, takeAi, LimitError };

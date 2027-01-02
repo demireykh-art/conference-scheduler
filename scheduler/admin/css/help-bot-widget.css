@@ -1,0 +1,35 @@
+/* 사용법 도움말 봇 — 모든 규칙은 .hb- 로 시작. 버튼은 기존 AI 도우미(.aia-fab) 왼쪽 옆, 같은 줄에 둔다(모바일은 왼쪽 아래) */
+.hb-fab { position: fixed; right: 76px; bottom: 24px; z-index: 900; height: 44px; padding: 0 16px; border: 1px solid var(--border, #e5e8ec); border-radius: 999px; background: var(--card-bg, #fff); color: var(--text, #1f2430); font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-md, 0 4px 16px rgba(16,24,40,.18)); }
+.hb-fab:hover { border-color: var(--primary, #2f6fed); }
+.hb-fab:focus-visible, .hb-panel button:focus-visible, .hb-panel a:focus-visible { outline: 3px solid var(--primary, #2f6fed); outline-offset: 2px; }
+body:has(.qp-launcher) .hb-fab, body:has(.ss-fab) .hb-fab { bottom: 84px; }
+.hb-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 970; width: 380px; display: flex; flex-direction: column; background: var(--card-bg, #fff); color: var(--text, #1f2430); border-left: 1px solid var(--border, #e5e8ec); box-shadow: var(--shadow-md, 0 4px 16px rgba(16,24,40,.18)); }
+.hb-fab[hidden], .hb-panel[hidden] { display: none; }
+body.hb-open .hb-fab, body.hb-open .aia-fab, body.hb-open .qp-launcher, body.hb-open .qp-panel, body.hb-open .ss-fab, body.aia-open .hb-fab { visibility: hidden; }
+.hb-head { display: flex; align-items: center; gap: 4px; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--border, #e5e8ec); }
+.hb-title { flex: 1; font-weight: 700; }
+.hb-reset, .hb-close { min-width: 40px; height: 40px; border: none; background: none; color: var(--text-dim, #6b7280); font: inherit; font-size: .82rem; cursor: pointer; }
+.hb-close { font-size: 1.1rem; }
+.hb-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: .9rem; line-height: 1.6; }
+.hb-log > * { flex-shrink: 0; }
+.hb-intro, .hb-wait, .hb-left { color: var(--text-dim, #6b7280); }
+.hb-intro, .hb-bot { word-break: keep-all; overflow-wrap: anywhere; }
+.hb-left { margin-top: 8px; font-size: .8rem; }
+.hb-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hb-chip { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border, #e5e8ec); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
+.hb-chip:hover { border-color: var(--primary, #2f6fed); }
+.hb-me { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--primary-soft, #e8f0fe); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hb-bot { white-space: pre-line; }
+.hb-err { color: #b4232a; }
+.hb-link { display: block; width: fit-content; margin-top: 8px; color: var(--primary, #2f6fed); font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; }
+.hb-form { display: flex; gap: 8px; padding: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border, #e5e8ec); }
+.hb-form input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--border, #e5e8ec); border-radius: 8px; font: inherit; font-size: 16px; }
+/* 댓글 패널(오른쪽 380px)이 열려 있을 때 */
+@media (min-width: 1200px) { body.cmt-open .hb-fab { right: 456px; } body.cmt-open .hb-panel { right: 380px; } }
+@media (max-width: 1199px) { body.cmt-open .hb-fab { visibility: hidden; } }
+@media (max-width: 600px) {
+    /* 모바일은 오른쪽에 동작 버튼이 몰려 있어 왼쪽 아래에 둔다 */
+    .hb-fab, body:has(.qp-launcher) .hb-fab, body:has(.ss-fab) .hb-fab { right: auto; left: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .hb-panel { left: 0; width: auto; height: 100dvh; bottom: auto; border-left: 0; padding-top: env(safe-area-inset-top); z-index: 1450; }
+}
+@media print { .hb-fab, .hb-panel { display: none !important; } }

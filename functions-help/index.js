@@ -7,7 +7,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const { answer, cleanInput, InputError } = require('./lib/help');
-const { consume, LimitError } = require('./lib/limit');
+const { consume, takeAi, LimitError } = require('./lib/limit');
 
 admin.initializeApp();
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
@@ -28,7 +28,7 @@ exports.helpChat = onCall({ region: 'asia-northeast3', timeoutSeconds: 30, memor
     const uid = await requireMember(request);
     const input = cleanInput(request.data);
     const { remaining } = await consume(tx, uid);
-    const { tokens, ...res } = await answer(input, { key: GEMINI_API_KEY.value() });
+    const { tokens, ...res } = await answer(input, { key: GEMINI_API_KEY.value(), takeAi: () => takeAi(tx) });
     console.log('helpChat', { kind: res.kind, engine: res.engine, tokens });   // 질문·답변·사용자 정보는 남기지 않는다
     return { ...res, remaining };
   } catch (e) {

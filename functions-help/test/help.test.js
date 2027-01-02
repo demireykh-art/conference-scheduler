@@ -2,7 +2,7 @@ process.env.GEMINI_API_KEY = '';
 process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: 'demo-test', databaseURL: 'http://127.0.0.1:1' });
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), admin = require('firebase-admin');
 const C = require('../config'), MANUAL = require('../manual');
-const H = require('../lib/help'), { consume } = require('../lib/limit');
+const H = require('../lib/help'), { consume, takeAi } = require('../lib/limit');
 
 // 메모리 DB
 let store = {};
@@ -62,6 +62,16 @@ test('키가 없으면 매뉴얼 키워드 검색으로 답한다', async () => 
   }
   assert.equal(H.fallback('화면에 댓글은 어떻게 달아요?').links[0].title, MANUAL.find(m => m.id === 'comments').title);
   assert.equal((await H.answer(H.cleanInput({ question: '오늘 날씨 알려줘' }), {})).text, C.REFUSAL);
+});
+test('AI 월 상한을 넘으면 모델을 부르지 않고 키워드 검색으로 답하고, 다음 달에 초기화', async () => {
+  const tx = async (p, fn) => { const v = fn(store[p] ?? null); if (v !== undefined) store[p] = v; return { committed: v !== undefined, value: store[p] }; };
+  const t = Date.parse('2027-01-31T14:59:00Z'), seen = [];   // 한국시간 1/31 23:59
+  const go = at => H.answer(H.cleanInput({ question: '강의 등록' }), { key: 'k', takeAi: () => takeAi(tx, at), fetchImpl: reply({ found: true, topics: ['lecture-new'], answer: '눌러요' }, seen) });
+  for (let i = 0; i < C.MONTHLY_AI_LIMIT; i++) assert.equal((await go(t)).engine, 'ai');
+  assert.equal((await go(t)).engine, 'faq');
+  assert.equal(seen.length, C.MONTHLY_AI_LIMIT);
+  assert.equal((await go(t + 60e3)).engine, 'ai');
+  assert.equal(await takeAi(async () => { throw new Error('db'); }), false);
 });
 test('모델 오류·깨진 응답이면 키워드 검색으로 넘어간다', async () => {
   const bad = [async () => { throw new Error('timeout'); }, async () => ({ ok: false, status: 503 }), reply('{"found":tr'), reply('null')];

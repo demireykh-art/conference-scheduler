@@ -78,9 +78,9 @@ async function askGemini(key, { question, history }, fetchImpl) {
   return { out, usage: body.usageMetadata || {} };
 }
 
-async function answer(input, { key, fetchImpl } = {}) {
+async function answer(input, { key, takeAi, fetchImpl } = {}) {
   if (INTERNAL.test(input.question)) return refusal('guard');
-  if (!key) return fallback(input.question);
+  if (!key || (takeAi && !(await takeAi()))) return fallback(input.question);
   let r;
   try { r = await askGemini(key, input, fetchImpl); } catch (e) {
     console.warn('help llm fallback:', e.name, /^Gemini/.test(e.message) ? e.message : '');

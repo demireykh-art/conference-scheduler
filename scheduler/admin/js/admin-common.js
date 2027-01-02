@@ -736,13 +736,13 @@ console.log('✅ admin-common.js 로드 완료');
 window.addEventListener('load', function () {
     if (!document.getElementById('sidebarMount') || !window.AdminAuth || window.top !== window.self) return;
     const v = '?v=' + encodeURIComponent(window.APP_VERSION || '');
-    ['css/ai-assistant-widget.css', 'css/change-requests.css', 'css/agenda-comments.css'].forEach(href => {
+    ['css/ai-assistant-widget.css', 'css/change-requests.css', 'css/agenda-comments.css', 'css/help-bot-widget.css'].forEach(href => {
         const css = document.createElement('link');
         css.rel = 'stylesheet'; css.href = href + v;
         document.head.appendChild(css);
     });
-    // 수정 요청함 배지 → 화면 댓글(드래그·우클릭) → AI 도우미. 요청함 화면이 이미 실은 파일은 각 파일의 중복 방지가 거른다
-    ['js/change-requests-core.js', 'js/change-requests-composer.js', 'js/agenda-comments-core.js', 'js/agenda-comments.js', 'js/ai-faq.js', 'js/ai-assistant-widget.js'].forEach(src => {
+    // 수정 요청함 배지 → 화면 댓글(드래그·우클릭) → AI 도우미 → 사용법 도움말 봇. 요청함 화면이 이미 실은 파일은 각 파일의 중복 방지가 거른다
+    ['js/change-requests-core.js', 'js/change-requests-composer.js', 'js/agenda-comments-core.js', 'js/agenda-comments.js', 'js/ai-faq.js', 'js/ai-assistant-widget.js', 'js/help-bot-widget.js'].forEach(src => {
         const s = document.createElement('script');
         s.src = src + v; s.async = false;   // 순서 보장
         document.body.appendChild(s);
