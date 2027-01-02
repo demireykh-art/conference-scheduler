@@ -14,6 +14,11 @@
       "source": "functions-assistant",
       "codebase": "assistant",
       "runtime": "nodejs22"
+    },
+    {
+      "source": "functions-help",
+      "codebase": "help",
+      "runtime": "nodejs22"
     }
   ],
   "database": {
